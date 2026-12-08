@@ -1,217 +1,513 @@
-"""Item presentation extension at the existing supplier rendering boundary."""
-from collections import defaultdict
-from pathlib import Path
+"""Supplier package per category (Excel + Word) and one internal review workbook.
+
+Supplier files never carry internal conflicts, other files' names, prices or decisions.
+"""
+from datetime import datetime
+from collections import Counter
 import json
+from pathlib import Path
 import re
+import shutil
 
-from .common import encoded, key, sha, write
+from .common import encoded, key, sha
+from . import catalog
+from .procurement_items import category_fingerprint, issue_blockers, show
 
-def locator(citation):
-    bits=[citation['filename']]
-    if citation.get('pdf_page'):bits+=['page '+str(citation['pdf_page']),citation['page_basis']]
-    else:bits+=[citation.get('page_basis') or 'Page unavailable']
-    for field in ('sheet','row','cell','paragraph','section','clause','heading','drawing_number','handle','revision'):
-        if citation.get(field) is not None:bits.append(field+' '+str(citation[field]))
-    return '; '.join(bits)
+DRAFT, ISSUE = 'DRAFT - FOR REVIEW, NOT FOR PRICING', 'FOR QUOTATION'
+PENDING = {'pending': 'TBC', 'missing': '', 'supplier_to_propose': 'Supplier to propose', 'not_required': 'N/A'}
+OFFER = ['Offered brand', 'Offered model', 'Country of origin', 'Offered capacity', 'Comply (Yes/No)', 'Deviations', 'Delivery (weeks)', 'Warranty (years)']
+DARK, LIGHT, OFFER_FILL, RED, AMBER = '163F4A', 'E8F0F2', 'FFF7DF', 'FBE3E0', 'FFF1CC'
 
-def chosen(item,field):
-    if field in set(item.get('unresolved_fields',[])+item.get('stale_fields',[])):
-        return 'PENDING \u2014 no agreed value','Explicitly unresolved or requires revalidation'
-    if field=='quantity_unit':
-        if 'quantity' in item['selected']:return item['selected']['quantity'].get('unit') or 'UNKNOWN','Unit of chosen quantity source'
-        units={f.get('unit') for f in item['facts'] if f['field']=='quantity'}
-        if len(units)==1:return next(iter(units)) or 'UNKNOWN','Original quantity unit'
-        if units:return 'PENDING: '+' / '.join(str(u or 'UNKNOWN') for u in sorted(units,key=str)),'Unresolved quantity units'
-    if field in item['selected']:return item['selected'][field]['value'],'Selected by recorded field decision'
-    values=[f for f in item['facts'] if f['field']==field and f['relation'] in ('supported','direct')]
-    distinct={encoded([f['value'],f.get('unit'),f.get('context')]) for f in values}
-    if len(distinct)==1:return values[0]['value'],'Unreviewed source value'
-    if values:return 'PENDING: '+' / '.join(str(f['value']) for f in values),'Unresolved difference'
-    return 'UNKNOWN','Field not found in the sources reviewed'
 
-def _literal(cell,value):
-    if value is None:return
-    cell.value=str(value)
-    cell.data_type='s'  # A project string beginning with =,+,-,@ is never executed.
+def folder_name(category):
+    return re.sub(r'[^\w &-]+', ' ', catalog.category(category)['name']).strip() or 'Other'
 
-def workbook(view,category,group,path,label):
+
+# ---------------------------------------------------------------- Excel helpers
+
+def _put(sheet, row, column, value, *, formula=False):
+    cell = sheet.cell(row, column)
+    if isinstance(value, (list, dict)):
+        value = encoded(value)
+    if isinstance(value, str):
+        value = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', value)
+    cell.value = value
+    if isinstance(value, str) and not formula:
+        cell.data_type = 's'  # Project text beginning with = + - @ is never executed.
+    return cell
+
+
+def _style(sheet, header_row, widths):
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    thin = Side(style='thin', color='BFCBD0')
+    for row in sheet.iter_rows(min_row=header_row, max_row=max(header_row, sheet.max_row)):
+        for cell in row:
+            cell.border = Border(left=thin, right=thin, top=thin, bottom=thin)
+            cell.alignment = Alignment(vertical='top' if cell.row > header_row else 'center', wrap_text=True,
+                                       horizontal='center' if cell.row == header_row or isinstance(cell.value, (int, float)) else None)
+            if cell.row == header_row:
+                cell.fill = PatternFill('solid', fgColor=DARK)
+                cell.font = Font(name='Calibri', bold=True, color='FFFFFF')
+    for index, width in enumerate(widths, 1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    sheet.row_dimensions[header_row].height = 34
+    sheet.sheet_view.showGridLines = False
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    sheet.page_setup.orientation = 'landscape'
+    sheet.page_setup.paperSize = sheet.PAPERSIZE_A3
+    sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight = 1, 0
+    sheet.print_title_rows = f'{header_row}:{header_row}'
+
+
+def _banner(sheet, lines, columns):
+    from openpyxl.styles import Font
+    for index, (text, size, color) in enumerate(lines, 1):
+        cell = _put(sheet, index, 1, text)
+        cell.font = Font(name='Calibri', size=size, bold=size > 11, color=color)
+        sheet.merge_cells(start_row=index, start_column=1, end_row=index, end_column=max(2, columns))
+
+
+def _column_unit(field, group):
+    """One unit per column when every value converts safely."""
+    values = [i['values'][field] for i in group if i['values'].get(field, {}).get('state') in ('source', 'decision', 'user')]
+    info = catalog.field_info(field)
+    if not values or not info['dimension']:
+        return None
+    units = [v['unit'] or catalog.number(v['value'])[1] for v in values]
+    if not any(units):
+        return None
+    target = Counter(u for u in units if u).most_common(1)[0][0]
+    return target if any(catalog.in_unit(field, v['value'], u, target) is not None for v, u in zip(values, units)) else None
+
+
+def display(item, field, unit=None):
+    """Cell value for a supplier: a real number wherever possible."""
+    value = item['values'].get(field)
+    if value is None:
+        return ''
+    if value['state'] in PENDING:
+        open_point = any(f['field'] == field and f['kind'] == 'missing' for f in item['findings'])
+        return 'TBC' if value['state'] == 'missing' and open_point else PENDING[value['state']]
+    amount, inline = catalog.number(value['value'])
+    written = value['unit'] or inline
+    if unit and amount is not None:
+        if catalog.unit_key(written) == catalog.unit_key(unit):
+            converted = amount
+        else:
+            converted = catalog.in_unit(field, value['value'], written, unit) if written else None
+        if converted is not None:
+            converted = round(converted, 2)
+            return int(converted) if float(converted).is_integer() else converted
+        return show(value['value'], written)
+    if amount is not None and (not written or field == 'nominal_hp'):
+        return int(amount) if amount.is_integer() else amount
+    return show(value['value'], written if amount is not None and not inline else None) if field != 'quantity' else (int(amount) if amount is not None and amount.is_integer() else amount if amount is not None else str(value['value']))
+
+
+def quantity_unit(item):
+    unit = item['values'].get('quantity', {}).get('unit')
+    if not unit:
+        unit = next((f['value'] for f in item['facts'] if f['field'] == 'quantity_unit'), None)
+    return unit or ('No.' if catalog.category(item['category'])['kind'] == 'equipment' else '')
+
+
+def _layout(group):
+    """[(heading, None) | (None, item)]: the BOQ description stands once above its size lines."""
+    result, current = [], None
+    for item in group:
+        if item['group'] != current:
+            current = item['group']
+            if current:
+                result.append((current, None))
+        result.append((None, item))
+    return result
+
+
+def _titles(sheet, rows, column, last, width):
+    from openpyxl.styles import Alignment, Font, PatternFill
+    for row in rows:
+        text = str(sheet.cell(row, column).value or '')
+        sheet.merge_cells(start_row=row, start_column=column, end_row=row, end_column=last)
+        for c in range(1, last + 1):
+            sheet.cell(row, c).fill = PatternFill('solid', fgColor=LIGHT)
+        sheet.cell(row, column).font = Font(name='Calibri', bold=True, color=DARK)
+        sheet.cell(row, column).alignment = Alignment(wrap_text=True, vertical='top')
+        sheet.row_dimensions[row].height = min(390, 16 * (1 + len(text) // max(40, int(width * .95))))
+
+
+def supplier_workbook(view, category, group, path, label):
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment,Font,PatternFill
-    wb=Workbook();ws=wb.active;ws.title='Items'
-    headers=['Item ID','Description','Tag','Service','Size','Material','Pressure class','Pipe schedule',
-             'Connection','Written quantity','Unit','Review status','Source refs']
-    ws.append([view['project_name']+' \u2014 '+category+' technical schedule'])
-    ws.append([label]);ws.append(['Unknown quantities remain UNKNOWN; written source quantities are not a calculated physical count.'])
-    ws.append(headers)
-    for item in group:
-        val=lambda f:chosen(item,f)[0]
-        material_field='material' if 'material' in item['selected'] or 'material' in item.get('unresolved_fields',[]) or 'material' in item.get('stale_fields',[]) else 'body_material' if any(f['field']=='body_material' for f in item['facts']) else 'material'
-        material=val(material_field)
-        q=val('quantity');bases=[f.get('count_basis') for f in item['written_quantities'] if f.get('count_basis')]
-        ws.append([item['id'][:12],val('description'),item['tag'] or '',val('service'),val('size'),material,
-                   val('pressure_class'),val('pipe_schedule'),val('connection'),q,val('quantity_unit'),
-                   item['review_status'],'; '.join(sorted({f['citation']['filename'] for f in item['facts']}))])
-    for row in (1,2,3):ws.merge_cells(start_row=row,start_column=1,end_row=row,end_column=len(headers))
-    if any(i.get('quantity_checks') for i in group):
-        check_sheet=wb.create_sheet('BOQ drawing checks')
-        check_sheet.append(['Item ID','BOQ original','Unit','Measured portion','Horizontal','Verified risers','Difference full scope','Status',
-            'Coverage','Missing scope','Tolerance relative','Tolerance absolute','Drawing references','Measurement basis'])
-        for item in group:
-            for check in item.get('quantity_checks',[]):
-                boq=check.get('boq') or {}
-                check_sheet.append([item['id'],boq.get('original_value'),boq.get('unit'),check['drawing_quantity'],
-                    check['horizontal_quantity'],check['verified_riser_quantity'],check['difference'],check['status'],
-                    'Complete declared scope' if check['coverage'].get('complete') and not check['limitations'] else 'Partial / unverified',
-                    '; '.join(check['coverage'].get('missing',[])+check['limitations']),check['tolerance']['relative'],check['tolerance']['absolute'],
-                    ' | '.join(d['file']+' rev '+d['revision']+' handles '+','.join(d['handles']) for d in check['drawing_references']),
-                    check['measurement_basis']+'; screening tolerance is not engineering acceptance'])
-    prop=wb.create_sheet('Properties')
-    prop.append(['Item ID','Field','Original value','Original unit','Operating basis','Display selection','Association','Source filename','Locator','Source ref'])
-    for item in group:
-        for f in item['facts']:
-            selected=item['selected'].get(f['field'],{}).get('link_id')==f['link_id']
-            prop.append([item['id'],f['field'],f['value'],f.get('unit'),f.get('context'),
-                        'Selected by recorded field decision' if selected else 'Competing / pending' if f['field'] in item['selected'] else 'Unreviewed',
-                        f['relation'],f['citation']['filename'],locator(f['citation']),f['record_id']])
-    pending=wb.create_sheet('Outstanding')
-    pending.append(['Item ID','Field','Issue kind','Status','Decision needed','Values and sources'])
-    for item in group:
-        for f in item['findings']:
-            pending.append([item['id'],f['field'],f['kind'],f['status'],f['decision_needed'],
-                ' | '.join(str(v['value'])+' '+str(v.get('unit') or '')+' @ '+locator(v['citation']) for v in f['values'])])
-    for gap in view['gaps']:pending.append(['Scope',gap.get('type') or gap.get('file'),gap['status'],'Pending',gap.get('affects'),str(gap.get('reason',''))])
-    for sheet in wb:
-        header_row=4 if sheet.title=='Items' else 1
-        sheet.freeze_panes='C'+str(header_row+1)
-        sheet.auto_filter.ref=sheet.cell(header_row,1).coordinate+':'+sheet.cell(sheet.max_row,sheet.max_column).coordinate
-        sheet.sheet_view.showGridLines=False
-        for row in sheet:
-            for cell in row:
-                _literal(cell,cell.value)
-                cell.alignment=Alignment(vertical='top',wrap_text=True)
-                cell.font=Font(name='Calibri',size=11)
-        for cell in sheet[header_row]:
-            cell.fill=PatternFill('solid',fgColor='163F4A');cell.font=Font(name='Calibri',size=11,bold=True,color='FFFFFF')
-        from openpyxl.utils import get_column_letter
-        for column in range(1,sheet.max_column+1):
-            sheet.column_dimensions[get_column_letter(column)].width=24 if column<=7 else 36
-        sheet.column_dimensions['A'].width=22
-        sheet.print_options.horizontalCentered=True
-        sheet.sheet_properties.pageSetUpPr.fitToPage=True
-        sheet.page_setup.orientation='landscape';sheet.page_setup.paperSize=sheet.PAPERSIZE_A3
-        sheet.page_setup.fitToWidth=1;sheet.page_setup.fitToHeight=0
-        sheet.print_title_rows=str(header_row)+':'+str(header_row)
-    for index,width in enumerate([16,30,12,12,12,18,16,12,14,14,9,18,27],1):
-        from openpyxl.utils import get_column_letter
-        ws.column_dimensions[get_column_letter(index)].width=width
-    for row,height in ((1,28),(2,24),(3,32),(4,32)):
-        ws.row_dimensions[row].height=height
-    for row in range(5,ws.max_row+1):ws.row_dimensions[row].height=60
-    if 'BOQ drawing checks' in wb:
-        check_sheet=wb['BOQ drawing checks']
-        for index,width in enumerate([16,10,8,12,12,12,14,26,24,42,12,12,38,40],1):
-            check_sheet.column_dimensions[get_column_letter(index)].width=width
-        check_sheet.row_dimensions[1].height=38
-        for row in range(2,check_sheet.max_row+1):check_sheet.row_dimensions[row].height=105
-    wb.save(path)
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    entry = catalog.category(category)
+    required = entry['key_fields']
+    fields = [f for f in entry['columns'] if f in required or any(i['values'].get(f, {}).get('state') not in (None, 'missing') for i in group)]
+    if any(i['location'] for i in group) and 'location' not in fields:
+        fields.append('location')
+    units = {f: _column_unit(f, group) for f in fields}
+    tagged = any(i['tag'] for i in group)
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Technical Schedule'
+    headers = ['S/N'] + (['Tag'] if tagged else []) + ['Description', 'Qty', 'Unit'] + [
+        catalog.field_info(f)['label'] + (' (' + units[f] + ')' if units[f] else '') for f in fields] + OFFER
+    _banner(sheet, [(view['project_name'], 14, DARK), (entry['name'] + ' - Technical Schedule', 13, DARK), (label, 11, 'B3261E' if label == DRAFT else '1E6B3A')], len(headers))
+    for column, text in enumerate(headers, 1):
+        _put(sheet, 5, column, text)
+    first = 6
+    layout = _layout(group)
+    titles = [first + n for n, (_, item) in enumerate(layout) if item is None]
+    serial = 0
+    for index, (text, item) in enumerate(layout):
+        if item is None:
+            _put(sheet, first + index, 3 if tagged else 2, text)
+            continue
+        serial += 1
+        values = [serial] + ([item['tag'] or ''] if tagged else []) + [item['description'], display(item, 'quantity'), quantity_unit(item)] + [
+            (item['location'] or '') if f == 'location' else display(item, f, units[f]) for f in fields]
+        for column, value in enumerate(values, 1):
+            _put(sheet, first + index, column, value)
+    last = first + len(layout) - 1
+    quantity = headers.index('Qty') + 1
+    letter = get_column_letter(quantity)
+    _style(sheet, 5, [6] + ([14] if tagged else []) + [44, 9, 9] + [15] * len(fields) + [17] * len(OFFER))
+    for row in range(5, last + 1):
+        for column in range(len(headers) - len(OFFER) + 1, len(headers) + 1):
+            if row > 5:
+                sheet.cell(row, column).fill = PatternFill('solid', fgColor=OFFER_FILL)
+            else:
+                sheet.cell(row, column).fill = PatternFill('solid', fgColor='8A6D1F')
+    _titles(sheet, titles, 3 if tagged else 2, len(headers), 44 + 18 + 15 * len(fields) + 17 * len(OFFER))
+    same = len({catalog.unit_key(quantity_unit(i)) for i in group}) == 1
+    if same and len(group) > 1:
+        _put(sheet, last + 1, quantity - 1, 'Total').font = Font(bold=True)
+        _put(sheet, last + 1, quantity, f'=SUM({letter}{first}:{letter}{last})', formula=True).font = Font(bold=True)
+    sheet.freeze_panes = letter + str(first)
+    sheet.auto_filter.ref = f'A5:{get_column_letter(len(headers))}{last}'
+    price = book.create_sheet('Price Schedule')
+    heads = ['S/N'] + (['Tag'] if tagged else []) + ['Description', 'Qty', 'Unit', 'Unit price', 'Total price', 'Currency', 'Remarks']
+    _banner(price, [(view['project_name'], 14, DARK), (entry['name'] + ' - Price Schedule (to be filled by the supplier)', 13, DARK), (label, 11, 'B3261E' if label == DRAFT else '1E6B3A')], len(heads))
+    for column, text in enumerate(heads, 1):
+        _put(price, 5, column, text)
+    q, p, t = (heads.index(n) + 1 for n in ('Qty', 'Unit price', 'Total price'))
+    serial = 0
+    for index, (text, item) in enumerate(layout):
+        row = first + index
+        if item is None:
+            _put(price, row, 3 if tagged else 2, text)
+            continue
+        serial += 1
+        for column, value in enumerate([serial] + ([item['tag'] or ''] if tagged else []) + [item['description'], display(item, 'quantity'), quantity_unit(item)], 1):
+            _put(price, row, column, value)
+        ql, pl = get_column_letter(q), get_column_letter(p)
+        _put(price, row, t, f'=IF(AND(ISNUMBER({ql}{row}),ISNUMBER({pl}{row})),{ql}{row}*{pl}{row},"")', formula=True)
+    _style(price, 5, [6] + ([14] if tagged else []) + [50, 9, 9, 14, 16, 10, 34])
+    _titles(price, titles, 3 if tagged else 2, len(heads), 140)
+    _put(price, last + 1, p, 'Total').font = Font(bold=True)
+    _put(price, last + 1, t, f'=SUM({get_column_letter(t)}{first}:{get_column_letter(t)}{last})', formula=True).font = Font(bold=True)
+    price.freeze_panes = 'A6'
+    book.save(path)
 
-def specifications(view,category,group,path,label):
+
+# ---------------------------------------------------------------- Word
+
+def _arabic(text):
+    letters = re.findall(r'[A-Za-zء-ي]', text)
+    return bool(letters) and sum('ء' <= c <= 'ي' for c in letters) > len(letters) / 2
+
+
+def _paragraph(document, text, style=None):
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text)
+    paragraph = document.add_paragraph(text, style)
+    if _arabic(text):
+        paragraph._p.get_or_add_pPr().append(OxmlElement('w:bidi'))
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    return paragraph
+
+
+def _clauses(document, clauses):
+    from docx.shared import Inches, Pt, RGBColor
+    section = article = None
+    for clause in clauses:
+        here = (clause['file'], clause['section'], clause['section_title'])
+        if here != section:
+            section, article = here, None
+            number = clause['section'] if clause['section'] and re.match(r'\d', clause['section']) else None
+            title = ' - '.join(p for p in ('Section ' + number if number else None, clause['section_title']) if p)
+            _paragraph(document, title or 'Section', 'Heading 2')
+        this = (clause['article'], clause['article_title'])
+        if this != article:
+            article = this
+            title = ' '.join(p for p in this if p)
+            if title:
+                _paragraph(document, title, 'Heading 3')
+            if clause['page']:
+                note = document.add_paragraph()
+                run = note.add_run('Project specification, page ' + str(clause['page']))
+                run.font.size, run.font.color.rgb, run.italic = Pt(8.5), RGBColor(0x70, 0x7A, 0x80), True
+                note.paragraph_format.space_after = Pt(2)
+                note.paragraph_format.keep_with_next = True
+        rows = []
+        for index, line in enumerate(clause['text'].split('\n') + ['']):
+            if line.startswith('| '):
+                rows.append([c.strip() for c in line[2:].split(' | ')])
+                continue
+            if rows:
+                width = max(map(len, rows))
+                table = document.add_table(rows=0, cols=width)
+                table.style = 'Table Grid'
+                for row in rows:
+                    for cell, value in zip(table.add_row().cells, row):
+                        cell.text = value
+                _paragraph(document, '')
+                rows = []
+            if line:
+                paragraph = _paragraph(document, line)
+                paragraph.paragraph_format.left_indent = Inches(.25 if index == 0 else .55)
+
+
+def supplier_document(view, category, group, path, label):
     from docx import Document
-    from docx.shared import Inches,Pt,RGBColor
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
-    document=Document()
-    sec=document.sections[0];sec.top_margin=sec.bottom_margin=Inches(.75)
-    sec.left_margin=sec.right_margin=Inches(.8)
-    for name in ('Normal','Title','Heading 1','Heading 2','Heading 3'):
-        style=document.styles[name];style.font.name='Calibri';style.font.color.rgb=RGBColor(0,0,0)
-        if name=='Normal':style.font.size=Pt(11);style.paragraph_format.space_after=Pt(7)
-    for style in document.styles:
-        ppr=style.element.find(qn('w:pPr'))
-        if ppr is not None:
-            for border in list(ppr.findall(qn('w:pBdr'))):ppr.remove(border)
-    title=document.add_paragraph(view['project_name']+' '+category+' technical specifications','Title')
-    title.paragraph_format.left_indent=Inches(0)
-    title.paragraph_format.first_line_indent=Inches(0)
-    document.add_paragraph(label)
-    document.add_paragraph('Selected scope: '+', '.join(i['tag'] or i['id'][:12] for i in group))
-    document.add_paragraph('Clauses retain their original wording. Pending fields and conditional associations remain visible; issue confirmation is scoped and does not certify complete design review.')
-    clauses={}
-    for item in group:
-        for clause in item['clauses']:
-            entry=clauses.setdefault(clause['record_id'],{**clause,'items':[]})
-            entry['items'].append(item['tag'] or item['id'][:12])
-            if clause['relation']=='direct':entry['relation']='direct'
-    for section,relations in [('Directly relevant selected clauses',{'direct'}),('Conditional and uncertain clauses for review',{'candidate','conditional','supported'})]:
-        if not any(c['relation'] in relations for c in clauses.values()):continue
-        document.add_heading(section,1);found=False
-        for clause in clauses.values():
-            if clause['relation'] not in relations:continue
-            found=True;cit=clause['citation']
-            document.add_heading('Section '+str(cit.get('section') or 'unavailable')+' Clause '+str(cit.get('clause') or 'unavailable'),2)
-            document.add_paragraph('Heading: '+str(cit.get('heading') or 'Heading unavailable')+
-                                   '; relation: '+clause['relation']+'; items: '+', '.join(clause['items']))
-            document.add_paragraph(clause['text'])
-            document.add_paragraph(locator({**cit,'heading':None})+'; source ref '+clause['record_id'][:12])
-        if not found:document.add_paragraph('No clauses established in this section from the sources reviewed.')
-    if any(i['selected'] or i.get('unresolved_fields') or i.get('stale_fields') for i in group):
-        document.add_heading('Field choices for this scope',1)
-    for item in group:
-        for field in sorted(set(item['selected'])|set(item.get('unresolved_fields',[]))|set(item.get('stale_fields',[]))):
-            value,status=chosen(item,field)
-            source=item['selected'].get(field)
-            document.add_paragraph((item['tag'] or item['id'][:12])+' \u2014 '+field+': '+str(value)+
-                (' '+str(source.get('unit') or '') if source else '')+'; '+status)
-            if source:document.add_paragraph(locator(source['citation']))
-    if any(f['status']!='Resolved by recorded field choice' for i in group for f in i['findings']):
-        document.add_heading('Information still pending',1)
-    for item in group:
-        gaps=[f for f in item['findings'] if f['status']!='Resolved by recorded field choice']
-        if gaps:document.add_paragraph((item['tag'] or item['id'][:12])+': '+', '.join(sorted({f['field'] for f in gaps})))
-    if view['gaps']:document.add_heading('Project source limitations',1)
-    for gap in view['gaps']:
-        source=gap.get('type') or Path(gap.get('file') or '').name
-        status='Extraction warning' if isinstance(gap.get('reason'),dict) and gap['reason'].get('code')=='specification_layout_review' else gap['status']
-        document.add_paragraph(status+': '+str(source)+'; '+str(gap.get('affects','')))
-    footer=sec.footer.paragraphs[0];footer.add_run(label+' | Page ')
-    fld=OxmlElement('w:fldSimple');fld.set(qn('w:instr'),'PAGE');footer._p.append(fld)
+    from docx.shared import Inches, Pt, RGBColor
+    entry = catalog.category(category)
+    document = Document()
+    page = document.sections[0]
+    page.top_margin = page.bottom_margin = Inches(.8)
+    page.left_margin = page.right_margin = Inches(.9)
+    for name, size in (('Normal', 10.5), ('Title', 20), ('Heading 1', 15), ('Heading 2', 12.5), ('Heading 3', 11)):
+        style = document.styles[name]
+        style.font.name, style.font.size = 'Calibri', Pt(size)
+        if style.element.rPr is not None and style.element.rPr.rFonts is not None:
+            for attribute in ('w:asciiTheme', 'w:hAnsiTheme'):
+                style.element.rPr.rFonts.attrib.pop(qn(attribute), None)
+        style.font.color.rgb = RGBColor(0x16, 0x3F, 0x4A) if name != 'Normal' else RGBColor(0x1C, 0x1C, 0x1C)
+    document.styles['Normal'].paragraph_format.space_after = Pt(5)
+    _paragraph(document, entry['name'] + ' - Technical Specification', 'Title')
+    _paragraph(document, 'Project: ' + view['project_name'])
+    run = document.add_paragraph().add_run(label)
+    run.bold, run.font.color.rgb = True, RGBColor(0xB3, 0x26, 0x1E) if label == DRAFT else RGBColor(0x1E, 0x6B, 0x3A)
+    document.add_heading('1. Scope of supply', 1)
+    tagged = any(i['tag'] for i in group)
+    heads = ['S/N'] + (['Tag'] if tagged else []) + ['Description', 'Qty', 'Unit']
+    table = document.add_table(rows=1, cols=len(heads))
+    table.style = 'Table Grid'
+    table.autofit = False
+    widths = [.5] + ([1.1] if tagged else []) + [3.7 if tagged else 4.8, .7, .7]
+    for cell, text in zip(table.rows[0].cells, heads):
+        cell.text = ''
+        head = cell.paragraphs[0].add_run(text)
+        head.bold, head.font.color.rgb = True, RGBColor(255, 255, 255)
+        shade = OxmlElement('w:shd')
+        for attribute, value in (('w:val', 'clear'), ('w:color', 'auto'), ('w:fill', DARK)):
+            shade.set(qn(attribute), value)
+        cell._tc.get_or_add_tcPr().append(shade)
+    repeat = OxmlElement('w:tblHeader')
+    repeat.set(qn('w:val'), 'true')
+    table.rows[0]._tr.get_or_add_trPr().append(repeat)
+    index = 0
+    for text, item in _layout(group):
+        if item is None:
+            row = table.add_row()
+            cell = row.cells[0].merge(row.cells[-1])
+            cell.text = text
+            for run in cell.paragraphs[0].runs:
+                run.bold = True
+            continue
+        index += 1
+        for cell, value in zip(table.add_row().cells, [index] + ([item['tag'] or ''] if tagged else []) + [item['description'], display(item, 'quantity'), quantity_unit(item)]):
+            cell.text = str(value)
+    for row in table.rows:
+        merged = len({id(c._tc) for c in row.cells}) == 1
+        for cell, width in zip(row.cells, [sum(widths)] if merged else widths):
+            cell.width = Inches(width)
+            for paragraph in cell.paragraphs:
+                paragraph.paragraph_format.space_after = Pt(1)
+    _paragraph(document, '')
+    _paragraph(document, 'Read together with the Technical Schedule (Excel). Any deviation must be listed in the schedule.')
+    clauses = view['specifications'].get(category, [])
+    own, general = [c for c in clauses if c['basis'] != 'general'], [c for c in clauses if c['basis'] == 'general']
+    number = 2
+    for title, chosen in (('Technical requirements', own), ('General requirements', general)):
+        if chosen:
+            document.add_heading(f'{number}. {title}', 1)
+            number += 1
+            _clauses(document, chosen)
+    if not own:
+        _paragraph(document, 'No project specification section was found for this equipment.' if label == DRAFT else
+                   'No project specification section applies; submit the manufacturer technical data for review.')
+    footer = page.footer.paragraphs[0]
+    footer.add_run(view['project_name'] + ' | ' + entry['name'] + ' | ' + label + ' | Page ')
+    field = OxmlElement('w:fldSimple')
+    field.set(qn('w:instr'), 'PAGE')
+    footer._p.append(field)
     document.save(path)
 
-def render(cfg,view,*,mode='review'):
-    if mode not in ('review','issue'):raise ValueError('Unknown procurement delivery mode')
-    if mode=='issue':
-        from .procurement_items import issue_blockers
-        if issue_blockers(view):raise ValueError('Unresolved selected scope cannot be rendered FOR ISSUE')
-    groups=defaultdict(list)
-    for item in view['items']:groups[item['category']].append(item)
-    deliveries=[]
-    root=Path(cfg['output_directory'])/'mechanical-procurement'/mode
-    if not groups:
-        root.mkdir(parents=True,exist_ok=True)
-        if not (root/('internal/'+view['fingerprint']+'.json')).exists():
-            write(root/('internal/'+view['fingerprint']+'.json'),view)
-        return []
-    for category,group in groups.items():
-        safe=re.sub(r'[^A-Za-z0-9_-]','_',category) or 'mechanical'
-        # Known independent categories reuse their own unchanged result even if a
-        # different source/category changed. Shared coverage gaps remain dependencies.
-        group_fingerprint=key([view['project_id'],view['project_name'],category,group,view['gaps'],mode,sha(Path(__file__))])
-        folder=root/safe/group_fingerprint[:20];receipt=folder/'internal/render-receipt.json'
-        if receipt.is_file():
-            saved=json.loads(receipt.read_text(encoding='utf-8'))
-            if all(Path(f['path']).is_file() and sha(f['path'])==f['sha256'] for f in saved['files']):
-                deliveries.append({**saved,'reused':True,'current_view_fingerprint':view['fingerprint']});continue
-            raise ValueError('Existing procurement output damaged; preserve it and select a new attempt')
-        folder.mkdir(parents=True,exist_ok=False)
-        (folder/'.mep-registry-output.json').write_text(encoded({'generated_output':True}),encoding='utf-8')
-        label='DRAFT \u2014 FOR TECHNICAL REVIEW' if mode=='review' else 'FOR ISSUE \u2014 USER CONFIRMED SELECTED SCOPE'
-        xlsx=folder/'Technical Schedule.xlsx';docx=folder/'Technical Specifications.docx'
-        workbook(view,category,group,xlsx,label);specifications(view,category,group,docx,label)
-        write(folder/'internal/evidence-and-decisions.json',{'items':group,'gaps':view['gaps'],'view_fingerprint':view['fingerprint']})
-        files=[{'path':str(p),'sha256':sha(p)} for p in (xlsx,docx)]
-        saved={'category':category,'mode':mode,'xlsx':str(xlsx),'docx':str(docx),'files':files,
-               'view_fingerprint':view['fingerprint'],'group_fingerprint':group_fingerprint,
-               'visual_review':'Not performed by the deterministic writer; Main must render/inspect for the actual project'}
-        write(receipt,saved);deliveries.append(saved)
-    return deliveries
 
+# ---------------------------------------------------------------- internal review
+
+def internal_workbook(view, path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    book = Workbook()
+
+    def sheet(title, headers, rows, widths, color=None):
+        page = book.create_sheet(title)
+        for column, text in enumerate(headers, 1):
+            _put(page, 1, column, text)
+        for index, row in enumerate(rows, 2):
+            for column, value in enumerate(row, 1):
+                _put(page, index, column, value)
+        _style(page, 1, widths)
+        if rows:
+            page.auto_filter.ref = page.dimensions
+            for row in range(2, len(rows) + 2):
+                fill = color(rows[row - 2]) if color else None
+                if fill:
+                    page.cell(row, 1).fill = PatternFill('solid', fgColor=fill)
+        page.freeze_panes = 'A2'
+        return page
+    book.remove(book.active)
+    name = lambda c: catalog.category(c)['name'] if c else 'Project'
+    label = lambda i: i['tag'] or i['description'][:60]
+    groups = {}
+    for item in view['items']:
+        groups.setdefault(item['category'], []).append(item)
+    count = lambda group, *kinds: sum(f['kind'] in kinds and f['status'] == 'Pending' for i in group for f in i['findings'])
+    sheet('Summary', ['Category', 'Arabic', 'Lines', 'Conflicts', 'Missing / unit / to decide', 'Specification clauses', 'Project checks', 'Ready to issue'],
+          [[name(c), catalog.category(c)['name_ar'], len(g), count(g, 'conflict', 'drawing_check'), count(g, 'missing', 'unit', 'unresolved', 'stale'), len(view['specifications'].get(c, [])),
+            sum(k['category'] == c for k in view['checks']),
+            'Yes' if not any(b.get('category') == c for b in issue_blockers(view)) else 'No'] for c, g in groups.items()], [30, 24, 9, 11, 18, 18, 14, 14])
+    sheet('Conflicts', ['Category', 'Item', 'What', 'Problem', 'Values and where they are written', 'Status'],
+          [[name(i['category']), label(i), f['label'], f['message'], '\n'.join(v['value'] + '  <-  ' + v['place'] for v in f['values']), f['status']]
+           for i in view['items'] for f in i['findings'] if f['kind'] in ('conflict', 'difference', 'check', 'drawing_check')],
+          [24, 22, 20, 46, 80, 12], lambda r: RED if r[3].startswith(('Files disagree', 'Drawing')) else AMBER)
+    sheet('Missing', ['Category', 'Item', 'Description', 'What', 'Problem', 'Must be answered before issue'],
+          [[name(i['category']), label(i), i['description'], f['label'], f['message'], 'Yes' if f['blocking'] else 'No']
+           for i in view['items'] for f in i['findings'] if f['kind'] in ('missing', 'unit', 'unresolved', 'stale')], [24, 22, 46, 22, 46, 16])
+    sheet('Project checks', ['Category', 'Type', 'Finding', 'Tags / rows', 'Must be answered', 'Check ID'],
+          [[name(c['category']), c['kind'].replace('_', ' '), c['message'], ', '.join(c['tags'][:200]), 'Yes' if c['severity'] == 'blocking' else 'No', c['id']] for c in view['checks']],
+          [24, 20, 70, 70, 16, 14], lambda r: RED if r[4] == 'Yes' else None)
+    sheet('Items and sources', ['Category', 'Item', 'Description', 'Field', 'Value used', 'State', 'Value written', 'Unit', 'Where', 'Document type'],
+          [[name(i['category']), label(i), i['description'], catalog.field_info(f['field'])['label'],
+            show(*(i['values'][f['field']][k] for k in ('value', 'unit'))) if f['field'] in i['values'] and i['values'][f['field']]['value'] is not None else '',
+            i['values'].get(f['field'], {}).get('state', ''), f['value'], f['unit'] or '', f['place'] + (' (inside the description)' if f.get('derived_from') else ''), f['role']]
+           for i in view['items'] for f in i['facts'] if f['field'] in catalog.load()['fields'] and f['field'] not in ('tag', 'description', 'item_number', 'quantity_unit')],
+          [24, 20, 40, 22, 18, 12, 18, 10, 56, 14])
+    sheet('Specifications', ['File', 'Section', 'Title', 'First page', 'Clauses', 'Used for'],
+          [[s['file'], s['section'] or '', s['title'] or '', s['page'] or '', s['clauses'], ', '.join(map(name, s['categories'])) or 'NOT USED'] for s in view['sections']],
+          [44, 14, 50, 11, 10, 60], lambda r: AMBER if r[5] == 'NOT USED' else None)
+    sheet('Files', ['File', 'Understood as', 'Result', 'Part', 'Part result', 'Lines taken', 'Columns not understood', 'Note'],
+          [[f['file'], f['role'], 'Read' if f['status'] == 'STORED' else 'NOT READ', p.get('sheet', ''), p.get('status', '').replace('_', ' '), p.get('items', 0) or p.get('clauses', 0),
+            ', '.join(p.get('unknown_columns', [])), '\n'.join(g['message'] for g in f['gaps'])] for f in view['coverage'] for p in (f['parts'] or [{}])],
+          [50, 16, 12, 26, 16, 12, 40, 70], lambda r: RED if r[2] == 'NOT READ' or r[4] == 'not understood' else None)
+    sheet('Decisions', ['Item', 'Field', 'Decision', 'Value', 'Unit', 'Your words', 'By', 'Date', 'Validity'],
+          [[label(i), d['field'], d['disposition'], d['value'] if d['value'] is not None else (d.get('source') or {}).get('value'), d['unit'] or '', d['statement'], d['actor'],
+            (d.get('created_at') or '')[:16], d['validity']] for i in view['items'] + view['excluded'] for d in i['decisions']], [24, 20, 20, 16, 10, 60, 16, 18, 22])
+    sheet('Left out', ['Item', 'Category', 'Reason', 'Files'],
+          [[label(i), name(i['category']), i['excluded'], ', '.join(i['files'])] for i in view['excluded']] +
+          [[n['description'], 'Not mechanical', 'Not mechanical scope', ', '.join(n['files'])] for n in view['non_mechanical']], [50, 24, 40, 60])
+    if view['quantity_checks']:
+        sheet('Drawing quantity checks', ['BOQ quantity', 'Unit', 'Measured', 'Horizontal', 'Risers', 'Difference', 'Status', 'Limitations', 'Drawings'],
+              [[(c.get('boq') or {}).get('original_value'), c['unit'], c['drawing_quantity'], c['horizontal_quantity'], c['verified_riser_quantity'], c['difference'], c['status'],
+                '; '.join(c['coverage'].get('missing', []) + c['limitations']), ' | '.join(d['file'] + ' rev ' + d['revision'] for d in c['drawing_references'])]
+               for c in view['quantity_checks']], [13, 8, 12, 12, 10, 12, 28, 60, 40])
+    book.save(path)
+
+
+# ---------------------------------------------------------------- writing to disk
+
+class _Outputs:
+    """Rewrites a file only when its content basis changed; older or user-edited copies are archived."""
+    def __init__(self, root):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        marker = self.root / '.mep-registry-output.json'
+        if not marker.is_file():
+            marker.write_text(encoded({'generated_output': True}), encoding='utf-8')
+        self.index = self.root / '.mep-render.json'
+        self.known = json.loads(self.index.read_text(encoding='utf-8')) if self.index.is_file() else {}
+        self.stamp = datetime.now().strftime('%Y-%m-%d %H%M%S')
+        self.touched = set()
+
+    def _archive(self, path):
+        target = self.root / 'Archive' / self.stamp / path.relative_to(self.root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(path), str(target))
+
+    def write(self, relative, basis, writer):
+        path = self.root / relative
+        name = relative.as_posix()
+        self.touched.add(name)
+        saved = self.known.get(name, {})
+        if path.is_file() and saved.get('basis') == basis:
+            return {'path': str(path), 'status': 'unchanged' if sha(path) == saved['sha256'] else 'kept with your edits'}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name('~new-' + path.name)
+        writer(temporary)
+        status = 'created'
+        try:
+            if path.is_file():
+                self._archive(path)
+                status = 'updated'
+            temporary.replace(path)
+        except PermissionError:
+            path = path.with_name(path.stem + ' (new ' + self.stamp + ')' + path.suffix)
+            temporary.replace(path)
+            return {'path': str(path), 'status': 'saved beside the open file; close it and run again'}
+        self.known[name] = {'basis': basis, 'sha256': sha(path)}
+        return {'path': str(path), 'status': status}
+
+    def retire(self, prefix):
+        """Packages whose category no longer exists move to Archive."""
+        for name in [n for n in self.known if n.startswith(prefix) and n not in self.touched]:
+            path = self.root / name
+            try:
+                if path.is_file():
+                    self._archive(path)
+                self.known.pop(name)
+            except PermissionError:
+                pass
+
+    def close(self):
+        temporary = self.index.with_suffix('.tmp')
+        temporary.write_text(json.dumps(self.known, ensure_ascii=False, indent=1), encoding='utf-8')
+        temporary.replace(self.index)
+
+
+def render(cfg, view, *, mode='review', internal=None):
+    """`internal` is the whole-project view; a scoped run refreshes only its own packages."""
+    if mode not in ('review', 'issue'):
+        raise ValueError('Unknown procurement delivery mode')
+    if mode == 'issue' and issue_blockers(view):
+        raise ValueError('Unresolved selected scope cannot be rendered FOR ISSUE')
+    outputs = _Outputs(cfg['output_directory'])
+    top, label = ('Packages', DRAFT) if mode == 'review' else ('For Issue', ISSUE)
+    code = sha(Path(__file__))
+    deliveries = []
+    groups = {}
+    for item in view['items']:
+        groups.setdefault(item['category'], []).append(item)
+    for category, group in groups.items():
+        name = folder_name(category)
+        basis = key([category_fingerprint(view, category), label, code])
+        folder = Path(top) / name
+        files = [outputs.write(folder / (name + ' - Technical Schedule.xlsx'), basis, lambda p: supplier_workbook(view, category, group, p, label)),
+                 outputs.write(folder / (name + ' - Specification.docx'), basis, lambda p: supplier_document(view, category, group, p, label))]
+        deliveries.append({'category': category, 'name': name, 'mode': mode, 'lines': len(group), 'xlsx': files[0]['path'], 'docx': files[1]['path'],
+                           'status': files[0]['status'] if files[0]['status'] == files[1]['status'] else files[0]['status'] + ' / ' + files[1]['status'],
+                           'reused': all(f['status'] in ('unchanged', 'kept with your edits') for f in files)})
+    review = None
+    if mode == 'review':
+        full = internal or view
+        decisions = [[d['field'], d['created_at'], d['validity']] for i in full['items'] + full['excluded'] for d in i['decisions']]
+        basis = key([full['fingerprint'], full['coverage'], full['sections'], decisions, [i['id'] for i in full['excluded']], full['quantity_checks'], code])
+        review = outputs.write(Path('Internal Review.xlsx'), basis, lambda p: internal_workbook(full, p))
+        if full is view or full['fingerprint'] == view['fingerprint']:
+            outputs.retire(top + '/')
+    outputs.close()
+    return {'deliveries': deliveries, 'internal_review': review['path'] if review else None, 'folder': str(outputs.root)}

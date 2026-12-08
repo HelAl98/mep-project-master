@@ -552,7 +552,7 @@ def render_docx(content,family,path):
     document.save(path)
 
 
-def render_procurement_items(cfg, view, *, mode='review', issue_confirmation=None):
+def render_procurement_items(cfg, view, *, mode='review', issue_confirmation=None, internal=None):
     """General item extension; legacy equipment compilation/rendering is unchanged.
 
     The caller owns exact user issue confirmation. The item renderer is used once
@@ -562,4 +562,4 @@ def render_procurement_items(cfg, view, *, mode='review', issue_confirmation=Non
         if not issue_confirmation or issue_confirmation.get('fingerprint')!=view['fingerprint'] or set(issue_confirmation.get('item_ids',[]))!={i['id'] for i in view['items']} or not issue_confirmation.get('statement'):
             raise PermissionError('Exact scoped human issue confirmation required')
     from .procurement_documents import render
-    return render(cfg, view, mode=mode)
+    return render(cfg, view, mode=mode, internal=internal)

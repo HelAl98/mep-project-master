@@ -95,12 +95,40 @@ class Memory:
                                   (identity, self.cfg["project_id"], self.cfg["scope"]["id"], encoded(item), now()))
 
 
+def _alive(pid):
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            pass
+        return True
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    handle = kernel.OpenProcess(0x1000, False, int(pid))
+    if not handle:
+        return kernel.GetLastError() == 5  # Exists but belongs to another user.
+    code = ctypes.c_ulong()
+    kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+    kernel.CloseHandle(handle)
+    return code.value == 259
+
+
 @contextmanager
 def project_lock(cfg):
     # Cross-process lock spans child CLIs, but never holds SQLite write locks over them.
     path = Path(cfg["database"]).with_suffix(Path(cfg["database"]).suffix + ".master.lock")
     path.parent.mkdir(parents=True, exist_ok=True)
     token = uuid.uuid4().hex
+    if path.is_file():
+        try:
+            owner = read(path).get("pid")
+        except (ValueError, OSError):
+            owner = None
+        if owner and _alive(owner):
+            raise RuntimeError("Another run is still working on this project (process " + str(owner) + "). Wait for it to finish.")
+        path.unlink(missing_ok=True)  # Left behind by a run that crashed or was closed.
     write(path, {"token": token, "pid": os.getpid(), "project_id": cfg["project_id"], "created_at": now()})
     try:
         yield

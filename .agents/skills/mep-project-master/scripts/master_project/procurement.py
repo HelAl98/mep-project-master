@@ -1,21 +1,22 @@
-"""Mechanical procurement convenience operations within the existing Master.
+"""Mechanical procurement within the existing Master: read once, store, compare, decide, deliver.
 
-No second scheduler: Registry, native adapters and ETL own source work; this facade
-indexes item links, reuses core evidence and existing master audit/lock facilities.
+Registry and ETL own source bytes and evidence; this module only adds run state,
+decisions and deliveries to the same project database.
 """
 import json
 from pathlib import Path
 import sqlite3
 import sys
-import uuid
 
 from .common import HOME, encoded, key, now, read, resolve, sha, write
 from .memory import Memory, connect, project_lock
 from .source_currency import load_config, stable_hash
-from .procurement_evidence import helper, package_for, role_for, classify
-from . import procurement_items as items
+from .procurement_evidence import helper, package_for, role_for
+from . import catalog, procurement_items as items, spec_sections, tables
 
-ACTION='mechanical_procurement_work_v1'
+ACTION = 'mechanical_procurement_work_v2'
+# The registry only needs title-block information; full reading happens once, here.
+REGISTRY_LIMITS = {'extraction_limits': {'max_pdf_pages': 3, 'small_pdf_max_bytes': 1, 'max_rows_per_sheet': 60}}
 
 def _main(executor_role):
     if executor_role!='main':raise PermissionError('Only the Main Agent may write procurement state')
@@ -61,364 +62,572 @@ def prepare(root=None,*,config_path=None,state=None):
     cfgpath=state/'rules/master.json';write(cfgpath,cfg);cfg['config_path']=str(cfgpath)
     return cfg
 
-def _options(conn,cfg):
-    options=dict(cfg.get('procurement',{}))
-    if 'scope' not in options:
-        parent=cfg.get('scope',{})
-        options['scope']={k:v for k,v in {'system':parent.get('system'),'categories':parent.get('categories')}.items() if v}
-    for event in items.history(conn,cfg,'procurement_options_v1'):
+
+# ---------------------------------------------------------------- state
+
+def _options(conn, cfg):
+    options = dict(cfg.get('procurement', {}))
+    if not options.get('scope'):
+        parent = cfg.get('scope', {})
+        options['scope'] = {k: v for k, v in {'system': parent.get('system'), 'categories': parent.get('categories')}.items() if v}
+    for event in items.history(conn, cfg, 'procurement_options_v1'):
         options.update(event['options'])
     return options
 
-def _last_state(conn,cfg):
-    runs=items.history(conn,cfg,ACTION)
-    states=json.loads(encoded(runs[-1].get('sources',[]))) if runs else []
-    for interpretation in items.history(conn,cfg,'procurement_interpretation_v1'):
+
+NOT_DOCUMENTS = {'.log', '.bak', '.ctb', '.stb', '.pc3', '.shx', '.tmp', '.sv$', '.dwl', '.dwl2', '.err', '.lnk', '.ini'}
+
+
+def _options_basis(options):
+    return key({k: v for k, v in options.items() if k in ('mappings', 'roles', 'quantity_checks', 'quantity_tolerances')})
+
+
+def _last_run(conn, cfg):
+    runs = items.history(conn, cfg, ACTION)
+    return runs[-1] if runs else {}
+
+
+def _last_state(conn, cfg):
+    """Source states of the last run, with interpreted records attached to their document."""
+    states = []
+    for reference in _last_run(conn, cfg).get('sources', []):
+        if isinstance(reference, dict):
+            states.append(reference)
+            continue
+        row = conn.execute('SELECT payload_json FROM master_procurement_sources WHERE id=?', (reference,)).fetchone()
+        if row:
+            states.append(json.loads(row[0]))
+    for interpretation in items.history(conn, cfg, items.INTERPRETATION):
         for source in states:
-            if interpretation['original_record_id'] in source['record_ids'] and interpretation['source_sha']==source['source_sha']:
-                source['record_ids']=list(dict.fromkeys(source['record_ids']+interpretation['record_ids']))
+            if interpretation['original_record_id'] in source['record_ids'] and interpretation['source_sha'] == source['source_sha']:
+                source['record_ids'] = list(dict.fromkeys(source['record_ids'] + interpretation['record_ids']))
     return states
 
-def _snapshot(conn,cfg,scope=None,item_ids=None):
-    options=_options(conn,cfg)
-    runs=items.history(conn,cfg,ACTION);last=runs[-1] if runs else {}
-    view=items.project(conn,cfg,_last_state(conn,cfg),scope if scope is not None else options.get('scope'),item_ids,
-                       last.get('quantity_checks',[]),last.get('clause_selection',{}))
-    view['configuration_current']=last.get('options_basis')==key(options)
-    view['issue_blockers']=items.issue_blockers(view)
-    view.pop('fingerprint',None);view['fingerprint']=key(view)
+
+def _snapshot(conn, cfg, scope=None, item_ids=None):
+    options, last = _options(conn, cfg), _last_run(conn, cfg)
+    if not last:
+        raise ValueError('This project has not been read yet with this version. Run "procurement run" first.')
+    view = items.project(conn, cfg, _last_state(conn, cfg), options, scope if scope is not None else options.get('scope'), item_ids, last.get('quantity_checks', []))
+    view['configuration_current'] = last.get('options_basis') == _options_basis(options)
     return view
 
-def snapshot(cfg,*,scope=None,item_ids=None):
-    conn=connect(cfg)
+
+def snapshot(cfg, *, scope=None, item_ids=None):
+    conn = connect(cfg)
     try:
-        result=_snapshot(conn,cfg,scope,item_ids)
-        result['source_currency_basis']='Saved work snapshot; issue/decision operations also check their live originals'
-        return result
-    finally:conn.close()
+        return _snapshot(conn, cfg, scope, item_ids)
+    finally:
+        conn.close()
 
-def _verify_citations(citations):
-    for cit in citations:
-        for field in ('path','archive_path'):
-            check=stable_hash(cit[field])
-            if check.get('sha256')!=cit['sha256']:raise ValueError('Source evidence requires revalidation: '+cit['filename'])
 
-def _existing_core(conn,file,path):
-    """Reuse exact same-byte native evidence from earlier workflows without parsing again."""
-    rows=conn.execute('''SELECT r.payload_json,v.metadata_json,v.id FROM records r
-                         JOIN versions v ON v.id=r.version_id
-                         WHERE v.source_path=? AND v.sha256=? ORDER BY r.id LIMIT 100001''',
-                         (str(path.resolve()),file['sha256'])).fetchall()
-    if not rows or len(rows)>100000:return None
-    records=[json.loads(r['payload_json']) for r in rows]
-    allowed=('pdf-to-structured/','specification-extractor/','drawing-analyzer/',
-             'master-procurement-native-paragraph/','master-procurement-recognized-header/2',
-             'master-procurement-explicit-table/2')
-    records=[r for r in records if r['source'].get('method','').startswith(allowed)]
-    if not records:return None
-    document=json.loads(rows[0]['metadata_json']);issues=[]
-    for version in {r['id'] for r in rows}:
-        for run in conn.execute('SELECT issues_json FROM runs WHERE version_id=?',(version,)):
-            issues+=json.loads(run[0]).get('extraction_issues',[])
-    return {'schema_version':'mep-evidence/1','document':document,'records':records,
-            'issues':list({encoded(i):i for i in issues}.values())}
+def _verify(entries):
+    """Cited originals and their archived copies must still be the bytes that were read."""
+    done = set()
+    for entry in entries:
+        for field in ('path', 'archive_path'):
+            if entry.get(field) and (entry[field], entry['sha256']) not in done:
+                done.add((entry[field], entry['sha256']))
+                if stable_hash(entry[field]).get('sha256') != entry['sha256']:
+                    raise ValueError('Source evidence requires revalidation; the file changed or is missing. Run again: ' + Path(entry['path']).name)
 
-def _add_clause_candidates(conn,cfg,source_state,options):
-    record_ids={r for s in source_state for r in s.get('record_ids',[])}
-    clauses=[];paragraphs=[];references=[]
-    from .procurement_rules import candidate_links
-    selection=candidate_links(conn,cfg,source_state,options)
-    interdisciplinary={r for s in source_state if s.get('role') in ('electrical','bms') for r in s.get('record_ids',[])}
-    for rid in record_ids:
-        row=conn.execute("SELECT kind,raw_text,payload_json FROM records WHERE id=?",(rid,)).fetchone()
-        if row and row['kind']=='specification' and not row['raw_text'].strip().upper().startswith('SECTION '):
-            clauses.append((rid,row['raw_text']))
-        elif row and row['kind'] in ('paragraph','line'):paragraphs.append((rid,row['raw_text']))
-        if row:
-            fields=json.loads(row['payload_json']).get('data',{}).get('fields',{})
-            if rid in interdisciplinary and fields.get('tag',{}).get('value'):references.append((rid,fields))
-    for item in conn.execute('SELECT id,category,identity_json FROM master_procurement_items WHERE project_id=?',(cfg['project_id'],)):
-        tag=json.loads(item['identity_json']).get('tag')
-        if tag:
-            import re
-            exact=re.compile(r'(?<!\w)'+re.escape(tag)+r'(?!\w)',re.I)
-            for rid,text in paragraphs+clauses:
-                if exact.search(text):items.add_link(conn,cfg,item['id'],rid,relation='candidate',
-                    basis='Literal tag mention in stored document; technical/discipline association unconfirmed')
-            ident=json.loads(item['identity_json'])
-            for rid,fields in references:
-                if str(fields['tag']['value']).strip().casefold()!=tag.casefold():continue
-                service=fields.get('service',{}).get('value')
-                if service and ident.get('service') and str(service).casefold()!=str(ident['service']).casefold():continue
-                relation='supported' if service and ident.get('service') and ident['kind']=='Reference' else 'candidate'
-                for field in fields:
-                    items.add_link(conn,cfg,item['id'],rid,field,relation,
-                        'Exact tag and explicit service' if relation=='supported' else 'Exact tag; service/component basis still needs confirmation')
-    return selection
 
-def run_procurement(cfg,*,scope=None,options=None,executor_role='main'):
+# ---------------------------------------------------------------- run
+
+def run_procurement(cfg, *, scope=None, options=None, executor_role='main'):
     _main(executor_role)
-    root=Path(cfg['source_directory']).resolve(strict=True)
-    out=Path(cfg['output_directory']).resolve()
-    if out.is_relative_to(root) or out==root or out in root.parents:raise ValueError('Output must be separate from original sources')
-    # Same native lock and DB as legacy stages, not an independent workflow database.
+    root = Path(cfg['source_directory']).resolve(strict=True)
+    out = Path(cfg['output_directory']).resolve()
+    if out.is_relative_to(root) or out == root or out in root.parents:
+        raise ValueError('Output must be separate from original sources')
+    if scope:
+        catalog.expand_scope(scope.get('categories'))
     with project_lock(cfg):
-        scan,_=_registry(cfg['skills_root'])
-        registry_rules=read(cfg['registry_config']) if cfg.get('registry_config') else None
-        inventory=scan(root,cfg['database'],cfg['project_id'],registry_rules,cfg['skills_root'])
-        memory=Memory(cfg,writable=True);items.schema(memory.conn)
-        store=helper(cfg['skills_root'],'etl-pipeline','mep_store.py').Store(cfg['database'])
-        states=[];processed=0;reused=0
+        scan, _ = _registry(cfg['skills_root'])
+        inventory = scan(root, cfg['database'], cfg['project_id'], read(cfg['registry_config']) if cfg.get('registry_config') else REGISTRY_LIMITS, cfg['skills_root'])
+        memory = Memory(cfg, writable=True)
+        conn = memory.conn
+        items.schema(conn)
+        store = helper(cfg['skills_root'], 'etl-pipeline', 'mep_store.py').Store(cfg['database'])
+        states, processed, reused = [], 0, 0
         try:
-            opts=_options(memory.conn,cfg)
             if options is not None:
                 from .procurement_rules import validate_options
                 validate_options(options)
-                items.audit(memory.conn,cfg,'procurement_options_v1',{'options':options})
-                opts.update(options);memory.conn.commit()
-            if scope is not None:
-                items.audit(memory.conn,cfg,'procurement_options_v1',{'options':{'scope':scope}})
-                opts['scope']=scope
-                memory.conn.commit()
-            extraction_code=key([sha(Path(__file__).with_name('procurement_evidence.py')),sha(Path(__file__).with_name('procurement_geometry.py')),
-                [(name,sha(Path(cfg['skills_root'])/name/'scripts'/script)) for name,script in [
-                  ('pdf-to-structured','extract_pdf.py'),('specification-extractor','extract_specifications.py'),
-                  ('drawing-analyzer','analyze_drawing.py'),('etl-pipeline','mep_store.py')]]])
+                items.audit(conn, cfg, 'procurement_options_v1', {'options': options})
+                conn.commit()
+            opts = _options(conn, cfg)
+            here = Path(__file__).parent
+            code = key([sha(here / n) for n in ('procurement_evidence.py', 'procurement_geometry.py', 'tables.py', 'spec_sections.py', 'catalog.py')] + [sha(catalog.PATH)])
+            from . import office_convert
+            office_convert.convert(cfg, [f for f in inventory['files'] if Path(f['relative_path']).suffix.lower() in office_convert.TARGET and f.get('sha256')
+                                         and (root / f['relative_path']).is_file() and not f['filename'].startswith('~$')])
             for file in inventory['files']:
-                if cfg.get('scope',{}).get('file_ids') and file['file_id'] not in cfg['scope']['file_ids']:continue
-                path=root/file['relative_path'];mapping=opts.get('mappings',{}).get(file['relative_path'],{})
-                basis=key([file['sha256'],mapping,extraction_code,file.get('metadata'),role_for(file)])
-                previous=memory.conn.execute('SELECT payload_json FROM master_procurement_sources WHERE project_id=? AND file_id=? AND basis=? ORDER BY rowid DESC LIMIT 1',
-                                             (cfg['project_id'],file['file_id'],basis)).fetchone()
-                old=json.loads(previous[0]) if previous else None
-                if not path.is_file():
-                    states.append({'file_id':file['file_id'],'source_sha':file.get('sha256'), 'basis':basis,'path':str(path),
-                        'role':role_for(file),'status':'MISSING','record_ids':[],
-                        'gaps':[{'status':'Source missing','file':str(path),'affects':'Source unavailable; independent items continue'}]})
+                relative = file['relative_path']
+                if cfg.get('scope', {}).get('file_ids') and file['file_id'] not in cfg['scope']['file_ids']:
                     continue
-                # Negative deterministic results also reuse their exact source/code/mapping basis.
-                # Dependency/access failures are retried; corrupt or unsupported unchanged bytes are not.
-                if old and old['status']=='UNREADABLE' and all(g.get('error_type') in (None,'BadZipFile','UnicodeDecodeError','ValueError') for g in old.get('gaps',[])):
-                    states.append(old);reused+=1;continue
-                # Queryable records and verified archives are required for reuse, not JSON presence.
-                if old and old['status']=='STORED' and all(store.conn.execute('SELECT 1 FROM records WHERE id=?',(r,)).fetchone() for r in old['record_ids']):
-                    archive=stable_hash(file['archive_path'])
-                    if archive.get('sha256')==file['sha256']:
-                        items.index_records(memory.conn,cfg,file,old['record_ids'],opts.get('scope'))
-                        memory.conn.commit()
-                        states.append(old);reused+=1;continue
-                state={'file_id':file['file_id'],'source_sha':file['sha256'],'basis':basis,'path':str(path),
-                       'role':role_for(file),'status':'UNREADABLE','record_ids':[],'gaps':[]}
+                path = root / relative
+                if path.name.startswith('~$') or path.name.casefold() in ('thumbs.db', 'desktop.ini', '.ds_store') or path.suffix.lower() in NOT_DOCUMENTS:
+                    continue
+                role = opts.get('roles', {}).get(relative) or role_for(file)
+                mapping = opts.get('mappings', {}).get(relative, {})
+                readable = office_convert.location(cfg, file) if path.suffix.lower() in office_convert.TARGET and file.get('sha256') else None
+                readable = readable if readable and readable.is_file() else None
+                basis = key([file.get('sha256'), mapping, code, role, relative, readable is not None])
+                state = {'file_id': file['file_id'], 'file': relative, 'source_sha': file.get('sha256'), 'basis': basis, 'path': str(path), 'role': role,
+                         'archive_path': file.get('archive_path'), 'status': 'UNREADABLE', 'record_ids': [], 'gaps': [], 'coverage': []}
+                if not path.is_file():
+                    states.append({**state, 'status': 'MISSING', 'gaps': [{'code': 'MISSING', 'message': 'This file was read before and is no longer in the folder.'}]})
+                    continue
+                previous = conn.execute('SELECT id,payload_json FROM master_procurement_sources WHERE project_id=? AND file_id=? AND basis=? ORDER BY rowid DESC LIMIT 1',
+                                        (cfg['project_id'], file['file_id'], basis)).fetchone()
+                old = json.loads(previous['payload_json']) if previous else None
+                # Unchanged bytes and code are never read twice; only access failures are retried.
+                if old and (old['status'] == 'UNREADABLE' and all(g.get('error_type') in (None, 'BadZipFile', 'UnicodeDecodeError', 'ValueError') for g in old['gaps']) or
+                            old['status'] == 'STORED' and stable_hash(file['archive_path']).get('sha256') == file['sha256']):
+                    states.append({**old, 'id': previous['id']})
+                    reused += 1
+                    continue
                 try:
-                    existing=_existing_core(store.conn,file,path) if not mapping else None
-                    package,gap=package_for(file,path,cfg['skills_root'],mapping,existing)
-                    if gap:state['gaps'].append(gap)
-                    elif not package['records']:
-                        state['gaps'].append({'status':'File present but unreadable or unsupported','file':str(path),
-                            'affects':'No queryable extracted records; no stored extraction success claimed',
-                            'reason':package['issues'] or 'No usable native content'})
+                    package, gap = package_for(file, path, cfg['skills_root'], mapping, role, readable)
+                    if gap:
+                        state['gaps'].append(gap)
                     else:
-                        result=store.ingest(package)
-                        # Actual ETL output is now queryable before we checkpoint/index it.
-                        if any(not store.conn.execute('SELECT 1 FROM records WHERE id=?',(r,)).fetchone() for r in result['record_ids']):
-                            raise ValueError('ETL returned non-queryable record IDs')
-                        state.update(status='STORED',record_ids=result['record_ids'],run_id=result['run_id'])
-                        state['gaps']+=[{'status':'File present but unreadable or unsupported' if any(w in str(i.get('code','')).casefold() for w in ('mapping','ocr','raster','unreadable')) else 'Field not found in the sources reviewed',
-                           'file':str(path),'affects':'Extraction coverage / item links','reason':i} for i in package['issues']]
-                        processed+=1
-                except Exception as error:  # Isolate corrupt Office/PDF and parser failures to this source.
-                    state['gaps'].append({'status':'File present but unreadable or unsupported','file':str(path),
-                                         'affects':'This source only; independent work continues','reason':str(error),'error_type':type(error).__name__})
-                items.insert(memory.conn,'master_procurement_sources',{'id':key([cfg['project_id'],file['file_id'],basis,state]),
-                     'project_id':cfg['project_id'],'file_id':file['file_id'],'source_sha':file['sha256'],
-                     'basis':basis,'payload_json':encoded(state),'created_at':now()})
-                items.index_records(memory.conn,cfg,file,state['record_ids'],opts.get('scope'))
-                memory.conn.commit();states.append(state)
-            # Registry's current snapshot can omit deleted files: preserve missing-source distinction.
-            present={s['file_id'] for s in states}
-            for old_source in _last_state(memory.conn,cfg):
-                if old_source['file_id'] not in present and not Path(old_source['path']).is_file():
-                    states.append({**old_source,'status':'MISSING','record_ids':[],
-                        'gaps':[{'status':'Source missing','file':old_source['path'],'affects':'Previously registered source is no longer available'}]})
-            clause_selection=_add_clause_candidates(memory.conn,cfg,states,opts)
+                        state['coverage'] = package.pop('coverage')
+                        state['gaps'] += [{**i, 'message': (i['sheet'] + ': ' if i.get('sheet') else '') + i['message']} for i in package['issues']]
+                        if package['records']:
+                            result = store.ingest(package)
+                            state.update(status='STORED', record_ids=result['record_ids'])
+                        elif not state['gaps']:
+                            state['gaps'].append({'code': 'NO_CONTENT', 'message': 'Nothing readable was found in this file.'})
+                        processed += 1
+                except ImportError:
+                    raise
+                except Exception as error:  # One damaged file never stops the others.
+                    state['gaps'].append({'code': 'ERROR', 'message': 'Could not be read: ' + str(error)[:300], 'error_type': type(error).__name__})
+                state['id'] = key([cfg['project_id'], file['file_id'], basis, state])
+                items.insert(conn, 'master_procurement_sources', {'id': state['id'], 'project_id': cfg['project_id'], 'file_id': file['file_id'],
+                             'source_sha': file['sha256'], 'basis': basis, 'payload_json': encoded(state), 'created_at': now()})
+                conn.commit()
+                states.append(state)
+            present = {s['file'] for s in states}
+            for old in _last_state(conn, cfg):
+                if old['file'] not in present and not Path(old['path']).is_file():
+                    states.append({**{k: v for k, v in old.items() if k != 'id'}, 'status': 'MISSING', 'record_ids': [], 'coverage': [],
+                                   'gaps': [{'code': 'MISSING', 'message': 'This file was read before and is no longer in the folder.'}]})
             from .procurement_geometry import evaluate
-            quantity_checks=evaluate(memory.conn,cfg,states,opts)
-            items.audit(memory.conn,cfg,ACTION,{'sources':states,'processed_sources':processed,'reused_sources':reused,
-                'formal_stage_completion':False,'engineering_approval_created':False,'scope':opts.get('scope',{}),
-                'options_basis':key(opts),'quantity_checks':quantity_checks,'clause_selection':clause_selection,
-                'specialist_calls':[],'main_model':'Host runtime; no model assignment inferred by Python'})
-            memory.conn.commit()
-            view=_snapshot(memory.conn,cfg,scope)
-            saved_findings={'view_fingerprint':view['fingerprint'],'gaps':view['gaps'],
-                'findings':[{'item_id':i['id'],'field':f['field'],'kind':f['kind'],'status':f['status'],
-                             'evidence_link_ids':[v['link_id'] for v in f['values']],
-                             'decision_needed':f['decision_needed']}
-                            for i in view['items'] for f in i['findings']]}
-            previous_findings=items.history(memory.conn,cfg,'procurement_findings_v1')
-            if not previous_findings or previous_findings[-1]['view_fingerprint']!=view['fingerprint']:
-                items.audit(memory.conn,cfg,'procurement_findings_v1',saved_findings)
-                memory.conn.commit()
-        finally:store.close();memory.close()
+            checks = evaluate(conn, cfg, states, opts)
+            event = {'sources': [s.get('id') or s for s in states], 'options_basis': _options_basis(opts), 'quantity_checks': checks}
+            if _last_run(conn, cfg) != json.loads(encoded(event)):
+                items.audit(conn, cfg, ACTION, event)
+            conn.commit()
+            full = _snapshot(conn, cfg, {})
+            wanted = scope if scope is not None else opts.get('scope')
+            view = _snapshot(conn, cfg, wanted) if wanted else full
+        finally:
+            store.close()
+            memory.close()
         from .supplier_draft import render_procurement_items
-        rendered=render_procurement_items(cfg,view,mode='review')
-        questions=[{'item_id':i['id'],'item':i['tag'] or i['description'] or i['id'][:12],**finding}
-                   for i in view['items'] for finding in i['findings']
-                   if finding['status']!='Resolved by recorded field choice']
-        return {'implemented_path':'master procurement items','status':'REVIEW_REQUIRED' if view['gaps'] or any(i['findings'] for i in view['items']) else 'DRAFT_READY',
-            'items':len(view['items']),'processed_sources':processed,'reused_sources':reused,
-            'fingerprint':view['fingerprint'],'deliveries':rendered,'database':cfg['database'],
-            'config':cfg.get('config_path'),'gaps':view['gaps'],'decisions_needed':questions[:20],
-            'quantity_checks':view['quantity_checks'],'specification_selection':view['specification_selection'],
-            'issue_blockers':view['issue_blockers'],
-            'additional_review_entries':max(0,len(questions)-20),'summary':
-            'Available evidence was saved and review drafts prepared. Gaps and candidate links remain visible; no approval or physical quantity is inferred from repeated tags.'}
+        rendered = render_procurement_items(cfg, view, mode='review', internal=full)
+        return {**summary(view, full), 'processed_sources': processed, 'reused_sources': reused, 'deliveries': rendered['deliveries'],
+                'internal_review': rendered['internal_review'], 'config': cfg.get('config_path')}
 
-def decide(cfg,item_id,field,link_id,statement,actor,*,executor_role='main'):
-    """Main records the user's exact chat disposition; no invented terminal confirmation."""
+
+# ---------------------------------------------------------------- what the user sees
+
+def _short(value, size=160):
+    value = str(value)
+    return value if len(value) <= size else value[:size - 1] + '…'
+
+
+def summary(view, full=None, limit=12):
+    """A short answer for the conversation; the workbook holds the detail."""
+    full = full or view
+    name = lambda c: catalog.category(c)['name']
+    categories, missing, conflicts = {}, {}, []
+    for item in view['items']:
+        row = categories.setdefault(item['category'], {'category': item['category'], 'name': name(item['category']), 'lines': 0, 'conflicts': 0, 'missing': 0,
+                                                       'spec_clauses': len(view['specifications'].get(item['category'], []))})
+        row['lines'] += 1
+        for finding in item['findings']:
+            if finding['status'] != 'Pending':
+                continue
+            if finding['kind'] in ('conflict', 'drawing_check', 'stale', 'unresolved') or finding['kind'] == 'check' and finding['blocking']:
+                row['conflicts'] += 1
+                conflicts.append({'item': item['tag'] or item['ref'], 'category': item['category'], 'field': finding['field'], 'problem': _short(finding['message']),
+                                  'values': [v['value'] + ' <- ' + v['place'] for v in finding['values'][:4]]})
+            elif finding['kind'] in ('missing', 'unit') and finding['blocking']:
+                row['missing'] += 1
+                entry = missing.setdefault((item['category'], finding['field'], finding['message']),
+                                           {'category': item['category'], 'field': finding['field'], 'problem': finding['message'], 'count': 0, 'examples': []})
+                entry['count'] += 1
+                if len(entry['examples']) < 4:
+                    entry['examples'].append(item['tag'] or _short(item['description'], 50))
+    not_read, partly, kinds = [], [], {}
+    for file in full['coverage']:
+        if file['status'] == 'STORED':
+            bad = [p['sheet'] for p in file['parts'] if p['status'] in ('not_understood', 'hidden')]
+            notes = [g['message'] for g in file['gaps'] if g.get('code') != 'MAPPING_NEEDED']
+            if bad or notes:
+                partly.append({'file': file['file'], 'parts_not_read': bad[:6], 'notes': [_short(n) for n in notes[:3]]})
+        elif any(g.get('code') == 'UNSUPPORTED' for g in file['gaps']):
+            kinds.setdefault((Path(file['file']).suffix.lower() or '(none)', file['gaps'][0]['message']), []).append(file['file'])
+        else:
+            not_read.append({'file': file['file'], 'why': _short('; '.join(g['message'] for g in file['gaps']) or 'Headings not understood', 220)})
+    for (suffix, why), files in kinds.items():
+        not_read.append({'file': files[0] if len(files) == 1 else f'{len(files)} {suffix} files', 'why': why})
+    blockers = items.issue_blockers(view)
+    return {'status': 'REVIEW_REQUIRED' if blockers else 'DRAFT_READY', 'project': view['project_name'], 'items': len(view['items']),
+            'categories': list(categories.values()), 'conflicts': conflicts[:limit], 'more_conflicts': max(0, len(conflicts) - limit),
+            'missing': sorted(missing.values(), key=lambda m: -m['count'])[:limit],
+            'checks': [{'id': c['id'], 'must_answer': c['severity'] == 'blocking', 'message': _short(c['message'], 220), 'tags': c['tags'][:8]}
+                       for c in sorted(view['checks'], key=lambda c: c['severity'] != 'blocking') if c['severity'] != 'info'][:limit],
+            'files_read': sum(f['status'] == 'STORED' for f in full['coverage']), 'files_not_read': not_read[:limit], 'files_partly_read': partly[:limit],
+            'not_provided': full['not_provided'], 'left_out': len(full['excluded']), 'not_mechanical': len(full['non_mechanical']),
+            'blockers': len(blockers), 'fingerprint': view['fingerprint']}
+
+
+def brief(result):
+    """Run result without what the workbook already holds."""
+    made = {d['category']: d for d in result.pop('deliveries')}
+    result['packages'] = [f"{c['name']} ({c['category']}): {c['lines']} line(s), {c['conflicts']} conflict(s), {c['missing']} missing, {c['spec_clauses']} spec clause(s) - {made[c['category']]['status']}"
+                          for c in result.pop('categories')]
+    folders = {str(Path(d['xlsx']).parents[1]) for d in made.values()}
+    result['packages_folder'] = folders.pop() if len(folders) == 1 else sorted(folders)
+    return {k: v for k, v in result.items() if v not in ([], 0, None) or k in ('items', 'processed_sources', 'blockers')}
+
+
+def show(cfg, what, *, scope=None, item_ids=None, limit=40):
+    """One readable slice of the saved view; never re-reads a document."""
+    view = snapshot(cfg, scope=scope, item_ids=item_ids)
+    label = lambda i: i['tag'] or i['ref']
+    pending = lambda i: [f for f in i['findings'] if f['status'] == 'Pending']
+    if what == 'full':
+        return view
+    if what == 'items':
+        rows = [{'item': label(i), 'id': i['ref'], 'category': i['category'], 'description': _short(i['description'], 100),
+                 'values': {f: items.show(v['value'], v['unit']) if v['value'] is not None else v['state'].upper() for f, v in i['values'].items()},
+                 'findings': [f['field'] + ': ' + _short(f['message'], 120) for f in pending(i) if f['blocking'] or f['kind'] == 'difference']} for i in view['items']]
+    elif what == 'sources':
+        rows = [{'item': label(i), 'id': i['ref'], 'facts': [{'field': f['field'], 'value': items.show(f['value'], f['unit']), 'where': f['place'], 'source_link': f['link_id']}
+                                                             for f in i['facts']]} for i in view['items']]
+    elif what == 'conflicts':
+        rows = [{'item': label(i), 'id': i['ref'], 'category': i['category'], 'field': f['field'], 'problem': f['message'],
+                 'values': [v['value'] + ' <- ' + v['place'] for v in f['values']]}
+                for i in view['items'] for f in pending(i) if f['kind'] in ('conflict', 'check', 'difference', 'drawing_check', 'stale', 'unresolved')]
+    elif what == 'missing':
+        rows = [{'item': label(i), 'id': i['ref'], 'category': i['category'], 'field': f['field'], 'problem': f['message'], 'description': _short(i['description'], 80)}
+                for i in view['items'] for f in pending(i) if f['kind'] in ('missing', 'unit')]
+    elif what == 'specs':
+        rows = []
+        for category, chosen in view['specifications'].items():
+            grouped = {}
+            for clause in chosen:
+                entry = grouped.setdefault((clause['file'], clause['section'], clause['section_title']),
+                                           {'category': category, 'file': clause['file'], 'section': clause['section'], 'title': clause['section_title'],
+                                            'why': clause['basis'], 'clauses': 0, 'first_page': clause['page']})
+                entry['clauses'] += 1
+            rows += grouped.values()
+        rows += [{'category': None, 'file': s['file'], 'section': s['section'], 'title': s['title'], 'why': 'not used', 'clauses': s['clauses'], 'first_page': s['page']}
+                 for s in view['sections'] if not s['categories']]
+    elif what == 'files':
+        rows = view['coverage']
+    elif what == 'checks':
+        rows = view['checks']
+    elif what == 'blockers':
+        rows = items.issue_blockers(view)
+    else:
+        return {**summary(view), 'next': 'Use --show items|conflicts|missing|checks|specs|files|sources|blockers for detail'}
+    return {'show': what, 'total': len(rows), 'rows': rows[:limit], 'more': max(0, len(rows) - limit), 'fingerprint': view['fingerprint']}
+
+
+def find_items(view, names=None, categories=None, tags=None):
+    """Items by full ID, unique ID prefix, tag or category."""
+    chosen, everything = {}, view['items'] + view['excluded']
+    for name in (names or []) + (tags or []):
+        hits = [i for i in everything if i['id'] == name]
+        if not hits:
+            hits = [i for i in everything if i['tag'] and catalog.canonical_tag(name) in {catalog.canonical_tag(t) for t in [i['tag']] + i['other_tags']}]
+        if not hits and len(name) >= 6:
+            hits = [i for i in everything if i['id'].startswith(name.casefold())]
+            if len(hits) > 1:
+                raise ValueError('More than one item starts with ' + name)
+        if not hits:
+            raise ValueError('No item found for "' + name + '"')
+        chosen.update({i['id']: i for i in hits})
+    wanted = catalog.expand_scope(categories)
+    if wanted:
+        chosen = {i['id']: i for i in view['items'] if i['category'] in wanted and (not (names or tags) or i['id'] in chosen)}
+    return list(chosen.values())
+
+
+# ---------------------------------------------------------------- decisions
+
+def _human(statement, actor):
+    if not isinstance(statement, str) or not statement.strip() or not isinstance(actor, str) or not actor.strip():
+        raise ValueError("The user's own words (--statement) and name (--actor) are required")
+
+
+def decide(cfg, names=None, field=None, *, categories=None, tags=None, source=None, value=None, unit=None, disposition=None,
+           statement=None, actor=None, executor_role='main'):
+    """Record the user's answer for one field of one item, several items or a whole category."""
     _main(executor_role)
-    if not isinstance(statement,str) or not statement.strip() or not isinstance(actor,str) or not actor.strip():
-        raise ValueError('Actual human statement and attribution are required')
+    _human(statement, actor)
+    if not field:
+        raise ValueError('Which field? For example quantity, cooling_capacity, item, category')
+    if disposition is None:
+        disposition = 'select_source' if source else 'user_value' if value is not None else 'unit' if unit else None
+    allowed = {'item': ('exclude', 'include'), 'category': ('user_value',), 'specifications': ('not_required', 'leave_unresolved'),
+               'quantity_basis': ('user_value',)}.get(field, items.DISPOSITIONS)
+    if disposition not in allowed:
+        raise ValueError('For ' + field + ' choose one of: ' + ', '.join(allowed))
+    if disposition == 'user_value' and (value is None or str(value).strip() == ''):
+        raise ValueError('Value required')
+    if disposition == 'unit' and not unit:
+        raise ValueError('Unit required')
     with project_lock(cfg):
-        conn=connect(cfg,writable=True)
+        conn = connect(cfg, writable=True)
         try:
-            view=_snapshot(conn,cfg,item_ids=[item_id]);item=view['items'][0]
-            fact=next((f for f in item['facts'] if f['link_id']==link_id and f['field']==field),None) if link_id else None
-            if link_id and not fact:raise ValueError('Decision must select an actual current field evidence link')
-            support=[f['citation'] for f in item['facts'] if f['field']==field]
-            _verify_citations(support)
-            payload={'schema_version':'mep-procurement-field-decision/1','item_id':item_id,'field':field,'link_id':link_id,
-                     'statement':statement,'actor':actor,'field_basis':items.decision_basis(item['facts'],field,item.get('quantity_checks',[])),
-                     'disposition':'select_source_value' if link_id else 'leave_unresolved',
-                     'independently_authenticated':False,'created_at':now()}
-            items.audit(conn,cfg,'procurement_field_decision_v1',payload,actor,statement);conn.commit()
-            return payload
-        finally:conn.close()
+            view = _snapshot(conn, cfg, {})
+            payload = {'schema_version': 'mep-procurement-decision/2', 'field': field, 'disposition': disposition, 'value': value, 'unit': unit, 'source': None,
+                       'targets': [], 'statement': statement, 'actor': actor, 'independently_authenticated': False, 'created_at': now()}
+            if field in ('specifications', 'quantity_basis'):
+                wanted = catalog.expand_scope(categories)
+                if not wanted or len(wanted) != 1:
+                    raise ValueError('Name one category')
+                payload['category'] = next(iter(wanted))
+                if field == 'quantity_basis':
+                    if value not in ('schedule', 'boq', 'both'):
+                        raise ValueError('quantity_basis is schedule (same machines, use the schedule), boq (same machines, use the BOQ) or both (different machines)')
+                    check = next((c for c in view['checks'] if c.get('field') == 'quantity_basis' and c['category'] == payload['category']), None)
+                    if not check:
+                        raise ValueError('There is no quantity question for this category')
+                    payload['basis'] = check['basis']
+                items.audit(conn, cfg, items.DECISION, payload, actor, statement)
+                conn.commit()
+                return {'recorded': True, 'field': field, 'category': payload['category'], 'disposition': disposition, 'value': value}
+            if field == 'category':
+                chosen = catalog.expand_scope([value])
+                if len(chosen) != 1:
+                    raise ValueError('Name one exact category')
+                payload['value'] = next(iter(chosen))
+            targets = find_items(view, names, categories, tags)
+            if not targets:
+                raise ValueError('Which item? Use --item, --tag or --category')
+            if field not in set(catalog.load()['fields']) | {'category', 'item'} and not any(f['field'] == field for i in targets for f in i['facts']):
+                raise ValueError('Unknown field "' + field + '"')
+            bulk = categories and not names and not tags
+            if bulk and disposition in ('user_value', 'supplier_to_propose', 'not_required') and field != 'category':
+                # A category-wide answer fills what is open; it never overwrites values the files agree on.
+                targets = [i for i in targets if any(f['field'] == field and f['status'] == 'Pending' and f['blocking'] for f in i['findings'])]
+                if not targets:
+                    raise ValueError('Nothing is open for this field in that category')
+            if disposition == 'unit':
+                targets = [i for i in targets if any(f['field'] == field and not f['unit'] for f in i['facts']) or
+                           any(f['field'] == field and f['kind'] == 'unit' for f in i['findings']) or names and field == 'quantity']
+                if not targets:
+                    raise ValueError('No value without a unit was found for this field')
+            if disposition == 'select_source':
+                if len(targets) != 1 and not bulk:
+                    raise ValueError('Choosing a source needs one item')
+                for item in targets:
+                    facts = [f for f in item['facts'] if f['field'] == field]
+                    options = [o for s in items.compare_field(field, facts)[2] for o in s['options']] + [f for f in facts if f['relation'] == 'candidate']
+                    hits = [o for o in options if o['link_id'] == source] or [o for o in options if source.casefold() in (o['file'] + ' ' + o['place'] + ' ' + o['role']).casefold()]
+                    if not hits and bulk:
+                        continue
+                    if not hits:
+                        raise ValueError('That source has no "' + field + '" for this item. Available: ' +
+                                         '; '.join(items.show(o['value'], o['unit']) + ' <- ' + o['place'] for o in options))
+                    if len({(str(h['value']), h['unit']) for h in hits}) > 1:
+                        raise ValueError('That source gives more than one value; state the value itself')
+                    _verify([hits[0]])
+                    event = {**payload, 'source': {k: hits[0][k] for k in ('file', 'value', 'unit', 'place')},
+                             'targets': [{'item_id': item['id'], 'basis': items.field_basis(item['facts'], field)}]}
+                    items.audit(conn, cfg, items.DECISION, event, actor, statement)
+                    payload['targets'] = payload['targets'] + event['targets']
+                if not payload['targets']:
+                    raise ValueError('No item in that category has this field in that source')
+            else:
+                payload['targets'] = [{'item_id': i['id'], 'basis': items.field_basis(i['facts'], field)} for i in targets]
+                items.audit(conn, cfg, items.DECISION, payload, actor, statement)
+            conn.commit()
+            return {'recorded': True, 'field': field, 'disposition': disposition, 'value': payload['value'], 'unit': unit, 'items': len(payload['targets']),
+                    'item_ids': [t['item_id'] for t in payload['targets']][:20], 'next': 'Run again to refresh the files'}
+        finally:
+            conn.close()
 
-def link_evidence(cfg,item_id,record_id,*,field=None,relation='candidate',basis,executor_role='main'):
+
+def choose_specification(cfg, decision, *, categories=None, section=None, article=None, clause=None, file=None, statement=None, actor=None, executor_role='main'):
+    """Accept or reject a section, article or clause for one category or for all."""
     _main(executor_role)
-    if not str(basis).strip():raise ValueError('Association basis is required')
+    _human(statement, actor)
+    if decision not in ('include', 'exclude'):
+        raise ValueError('include or exclude')
+    if not (section or article or clause):
+        raise ValueError('Name a section, article or clause')
+    if clause and not section:
+        raise ValueError('Name the section of this clause too')
     with project_lock(cfg):
-        conn=connect(cfg,writable=True)
+        conn = connect(cfg, writable=True)
         try:
-            _snapshot(conn,cfg,item_ids=[item_id])
-            active={r for s in _last_state(conn,cfg) for r in s.get('record_ids',[])}
-            if record_id not in active:raise ValueError('Association needs current project evidence, not foreign/history data')
-            _verify_citations([items.core_fact(conn,record_id)['citation']])
-            lid=items.add_link(conn,cfg,item_id,record_id,field,relation,basis)
-            items.audit(conn,cfg,'procurement_association_v1',{'item_id':item_id,'record_id':record_id,'field':field,
-                'relation':relation,'basis':basis,'engineering_approval_created':False})
-            conn.commit();return {'link_id':lid}
-        finally:conn.close()
+            choice = {'section': section, 'article': article, 'clause': clause, 'file': file}
+            stored = [{'file': r['state']['file'], 'section': r['source'].get('spec_section'), 'section_title': r['data'].get('section_title'),
+                       'article': r['data'].get('article'), 'article_title': r['data'].get('article_title'), 'clause': r['source'].get('clause'), 'text': r['text']}
+                      for r in items.load(conn, _last_state(conn, cfg)) if r['kind'] == 'specification']
+            covered = sum(spec_sections.matches(choice, c) for c in stored)
+            if not covered:
+                raise ValueError('No such section/article/clause in the specifications that were read')
+            wanted = sorted(catalog.expand_scope(categories) or [None], key=str)
+            for category in wanted:
+                items.audit(conn, cfg, items.SPEC_CHOICE, {**choice, 'category': category, 'decision': decision, 'statement': statement, 'actor': actor,
+                                                           'created_at': now()}, actor, statement)
+            conn.commit()
+            after = _snapshot(conn, cfg, {})
+            return {'recorded': True, 'decision': decision, 'choice': {k: v for k, v in choice.items() if v}, 'clauses_covered': covered,
+                    'clauses_now': {c: len(v) for c, v in after['specifications'].items() if wanted == [None] or c in wanted}, 'next': 'Run again to refresh the files'}
+        finally:
+            conn.close()
 
-def configure(cfg,options,*,executor_role='main'):
+
+def link_evidence(cfg, name, record_id, *, field=None, basis, executor_role='main'):
+    """Attach a stored record to an item as a candidate value the user may choose."""
+    _main(executor_role)
+    if not str(basis or '').strip():
+        raise ValueError('Association basis is required')
+    with project_lock(cfg):
+        conn = connect(cfg, writable=True)
+        try:
+            item = find_items(_snapshot(conn, cfg, {}), [name])[0]
+            if record_id not in {r for s in _last_state(conn, cfg) for r in s.get('record_ids', [])}:
+                raise ValueError('Association needs current project evidence, not foreign/history data')
+            _verify([items.core_fact(conn, record_id)['citation']])
+            items.audit(conn, cfg, items.ASSOCIATION, {'item_id': item['id'], 'record_id': record_id, 'field': field, 'basis': basis,
+                                                       'engineering_approval_created': False})
+            conn.commit()
+            return {'recorded': True, 'item_id': item['id']}
+        finally:
+            conn.close()
+
+
+def configure(cfg, options, *, executor_role='main'):
     _main(executor_role)
     from .procurement_rules import validate_options
     validate_options(options)
     with project_lock(cfg):
-        conn=connect(cfg,writable=True)
+        conn = connect(cfg, writable=True)
         try:
-            items.audit(conn,cfg,'procurement_options_v1',{'options':options});conn.commit()
-            return {'saved_options':options,'next':'Resume procurement; no user-managed intermediate files needed'}
-        finally:conn.close()
+            items.audit(conn, cfg, 'procurement_options_v1', {'options': options})
+            conn.commit()
+            return {'saved_options': options, 'next': 'Run procurement again'}
+        finally:
+            conn.close()
 
-def record_reasoning(cfg,receipt,*,executor_role='main'):
+
+def record_reasoning(cfg, receipt, *, executor_role='main'):
     """Audit native-host reasoning/fallback supplied by Main; never dispatch a model."""
     _main(executor_role)
-    roles={'document_extractor','specification_analyst','cad_analyst','equipment_matcher','conflict_analyst','critical_reviewer'}
+    roles = {'document_extractor', 'specification_analyst', 'cad_analyst', 'equipment_matcher', 'conflict_analyst', 'critical_reviewer'}
     if receipt.get('role') not in roles or not receipt.get('task_id') or not receipt.get('basis'):
         raise ValueError('Bounded configured role, task ID and evidence/question basis required')
-    if receipt['role']=='critical_reviewer' and not receipt.get('explicit_user_request'):
+    if receipt['role'] == 'critical_reviewer' and not receipt.get('explicit_user_request'):
         raise PermissionError('Critical review requires the actual explicit user request')
     if receipt.get('actual_model') and not receipt.get('runtime_evidence'):
         raise ValueError('A configured model is not verified runtime model evidence')
     if not receipt.get('runtime_evidence') and not receipt.get('fallback_reason'):
         raise ValueError('Record the supported Main fallback instead of inventing a model call')
     with project_lock(cfg):
-        conn=connect(cfg,writable=True)
+        conn = connect(cfg, writable=True)
         try:
-            active={r for s in _last_state(conn,cfg) for r in s.get('record_ids',[])}
-            if not set(receipt.get('evidence_ids',[]))<=active:raise ValueError('Reasoning evidence must be current project records')
-            payload={**receipt,'engineering_approval_created':False,'writer':'Main Agent'}
-            items.audit(conn,cfg,'procurement_reasoning_v1',payload);conn.commit();return payload
-        finally:conn.close()
+            active = {r for s in _last_state(conn, cfg) for r in s.get('record_ids', [])}
+            if not set(receipt.get('evidence_ids', [])) <= active:
+                raise ValueError('Reasoning evidence must be current project records')
+            payload = {**receipt, 'engineering_approval_created': False, 'writer': 'Main Agent'}
+            items.audit(conn, cfg, 'procurement_reasoning_v1', payload)
+            conn.commit()
+            return payload
+        finally:
+            conn.close()
 
-def interpret(cfg,item_id,record_id,fields,excerpt,basis,*,executor_role='main'):
-    """Main's bounded interpretation of stored text; no model call or hidden approval.
 
-    Every selected value must literally occur in the cited excerpt. More complex
-    semantic deductions stay unestablished instead of silently becoming facts.
-    """
+def interpret(cfg, name, record_id, fields, excerpt, basis, *, executor_role='main'):
+    """Main's bounded reading of stored text. Every value must literally occur in the cited excerpt."""
     _main(executor_role)
-    if not fields or not isinstance(fields,dict) or not excerpt or not basis:
+    if not fields or not isinstance(fields, dict) or not excerpt or not basis:
         raise ValueError('Exact fields, excerpt and interpretation basis required')
+    import re
     with project_lock(cfg):
-        conn=connect(cfg,writable=True)
+        conn = connect(cfg, writable=True)
         try:
-            _snapshot(conn,cfg,item_ids=[item_id])
-            active={r for s in _last_state(conn,cfg) for r in s.get('record_ids',[])}
-            if record_id not in active:raise ValueError('Interpretation needs current stored project evidence')
-            source=items.core_fact(conn,record_id)
-            if excerpt not in source['record']['raw_text']:raise ValueError('Excerpt must be exact original text')
-            for name,fact in fields.items():
-                if not name or not isinstance(fact,dict) or fact.get('value') in (None,''):
+            item = find_items(_snapshot(conn, cfg, {}), [name])[0]
+            if record_id not in {r for s in _last_state(conn, cfg) for r in s.get('record_ids', [])}:
+                raise ValueError('Interpretation needs current stored project evidence')
+            source = items.core_fact(conn, record_id)
+            if excerpt not in source['record']['raw_text']:
+                raise ValueError('Excerpt must be exact original text')
+            for field, fact in fields.items():
+                if not field or not isinstance(fact, dict) or fact.get('value') in (None, ''):
                     raise ValueError('Interpretation field/value required')
-                fact.setdefault('unit',None)
-                import re
-                literal=str(fact['value'])
-                boundary=r'[\w.]' if re.match(r'^[+-]?\d',literal) else r'\w'
-                if not re.search(r'(?<!'+boundary+')'+re.escape(literal)+r'(?!'+boundary+')',excerpt):
+                fact.setdefault('unit', None)
+                literal = str(fact['value'])
+                boundary = r'[\w.]' if re.match(r'^[+-]?\d', literal) else r'\w'
+                if not re.search(r'(?<!' + boundary + ')' + re.escape(literal) + r'(?!' + boundary + ')', excerpt):
                     raise ValueError('Value must preserve its literal source wording')
                 if fact.get('unit') and str(fact['unit']) not in excerpt:
                     raise ValueError('Unit must be explicitly present in the cited text')
-            _verify_citations([source['citation']])
-            record={'kind':'procurement_interpretation','raw_text':excerpt,
-                'source':{**source['record']['source'],'method':'master-procurement-bounded-interpretation/1',
-                          'original_record_id':record_id},
-                'data':{'fields':fields,'original_record_id':record_id,'interpretation_basis':basis},
-                'review':{'status':'unreviewed','issues':['INTERPRETATION_CANDIDATE_NOT_APPROVED']}}
-            store=helper(cfg['skills_root'],'etl-pipeline','mep_store.py').Store(cfg['database'])
+            _verify([source['citation']])
+            record = {'kind': 'procurement_interpretation', 'raw_text': excerpt,
+                      'source': {**source['record']['source'], 'method': 'master-procurement-bounded-interpretation/1', 'original_record_id': record_id},
+                      'data': {'fields': fields, 'original_record_id': record_id, 'interpretation_basis': basis},
+                      'review': {'status': 'unreviewed', 'issues': ['INTERPRETATION_CANDIDATE_NOT_APPROVED']}}
+            store = helper(cfg['skills_root'], 'etl-pipeline', 'mep_store.py').Store(cfg['database'])
             try:
-                result=store.ingest({'schema_version':'mep-evidence/1','document':json.loads(source['metadata_json']),
-                                     'records':[record],'issues':[]})
-            finally:store.close()
-            for rid in result['record_ids']:
-                for field in fields:items.add_link(conn,cfg,item_id,rid,field,'candidate',basis)
-            payload={'item_id':item_id,'original_record_id':record_id,'source_sha':source['sha256'],
-                     'record_ids':result['record_ids'],'basis':basis,'engineering_approval_created':False}
-            items.audit(conn,cfg,'procurement_interpretation_v1',payload);conn.commit();return payload
-        finally:conn.close()
+                result = store.ingest({'schema_version': 'mep-evidence/1', 'document': json.loads(source['metadata_json']), 'records': [record], 'issues': []})
+            finally:
+                store.close()
+            payload = {'item_id': item['id'], 'original_record_id': record_id, 'source_sha': source['sha256'], 'record_ids': result['record_ids'],
+                       'basis': basis, 'engineering_approval_created': False}
+            items.audit(conn, cfg, items.INTERPRETATION, payload)
+            conn.commit()
+            return payload
+        finally:
+            conn.close()
 
-def confirm_issue(cfg,item_ids,fingerprint,statement,actor,*,exclude_item_ids=None,executor_role='main'):
+
+def confirm_issue(cfg, names=None, fingerprint=None, statement=None, actor=None, *, categories=None, tags=None, exclude=None, executor_role='main'):
+    """Write FOR QUOTATION files for exactly what the user reviewed and confirmed. Nothing is sent."""
     _main(executor_role)
-    if not item_ids or not isinstance(statement,str) or not statement.strip() or not isinstance(actor,str) or not actor.strip():
-        raise ValueError('Exact item scope and actual human issue confirmation required')
+    _human(statement, actor)
     with project_lock(cfg):
-        conn=connect(cfg,writable=True)
+        conn = connect(cfg, writable=True)
         try:
-            view=_snapshot(conn,cfg,item_ids=item_ids)
-            if view['fingerprint']!=fingerprint:raise ValueError('Reviewed scope/information changed; request a fresh human confirmation')
-            excluded=set(exclude_item_ids or [])
-            if not excluded<=set(item_ids) or excluded==set(item_ids):raise ValueError('Exclusions must leave a nonempty subset of the reviewed scope')
-            reviewed_fingerprint=fingerprint
-            if excluded:view=_snapshot(conn,cfg,item_ids=[i for i in item_ids if i not in excluded])
-            blockers=items.issue_blockers(view)
-            if blockers:raise ValueError('FOR ISSUE blocked for selected scope: '+encoded(blockers))
-            citations=[f['citation'] for i in view['items'] for f in i['facts']]+[c['citation'] for i in view['items'] for c in i['clauses']]
-            for item in view['items']:
-                for check in item.get('quantity_checks',[]):
-                    citations += [items.core_fact(conn,rid)['citation'] for rid in check['evidence_record_ids']]
-            _verify_citations(citations)
-            item_ids=[i['id'] for i in view['items']];fingerprint=view['fingerprint']
-            confirmation={'item_ids':item_ids,'fingerprint':fingerprint,'statement':statement,'actor':actor,
-                'excluded_item_ids':sorted(excluded),'reviewed_fingerprint':reviewed_fingerprint}
-            items.audit(conn,cfg,'procurement_issue_authorization_v1',confirmation,actor,statement)
+            base = _snapshot(conn, cfg, {})
+            chosen = [i['id'] for i in find_items(base, names, categories, tags) if not i['excluded']]
+            if not chosen:
+                raise ValueError('Which items? Use --category, --item or --tag')
+            view = _snapshot(conn, cfg, {}, chosen)
+            if view['fingerprint'] != fingerprint:
+                raise ValueError('What you reviewed has changed, or the fingerprint is not for this selection. Current fingerprint: ' + view['fingerprint'])
+            dropped = {i['id'] for i in find_items(base, exclude)} if exclude else set()
+            if dropped and (not dropped <= set(chosen) or dropped == set(chosen)):
+                raise ValueError('Exclusions must leave a nonempty subset of the reviewed scope')
+            if dropped:
+                view = _snapshot(conn, cfg, {}, [i for i in chosen if i not in dropped])
+            blockers = items.issue_blockers(view)
+            if blockers:
+                raise ValueError('FOR ISSUE blocked; ' + str(len(blockers)) + ' open point(s): ' + encoded(blockers[:10]))
+            _verify([f for i in view['items'] for f in i['facts']] + [c for part in view['specifications'].values() for c in part] +
+                    [items.core_fact(conn, r)['citation'] for i in view['items'] for c in i['quantity_checks'] for r in c['evidence_record_ids']])
+            confirmation = {'item_ids': [i['id'] for i in view['items']], 'fingerprint': view['fingerprint'], 'statement': statement, 'actor': actor,
+                            'excluded_item_ids': sorted(dropped), 'reviewed_fingerprint': fingerprint}
+            items.audit(conn, cfg, 'procurement_issue_authorization_v1', confirmation, actor, statement)
             conn.commit()
             from .supplier_draft import render_procurement_items
-            deliveries=render_procurement_items(cfg,view,mode='issue',issue_confirmation=confirmation)
-            payload={'schema_version':'mep-procurement-issue-confirmation/1','item_ids':item_ids,
-                'fingerprint':fingerprint,'statement':statement,'actor':actor,'deliveries':deliveries,
-                'independently_authenticated':False,'excluded_item_ids':sorted(excluded),'unresolved_included_items':False,
-                'engineering_approval_inferred':False}
-            items.audit(conn,cfg,'procurement_issue_confirmation_v1',payload,actor,statement);conn.commit()
-            return {'mode':'issue',**payload}
-        finally:conn.close()
+            rendered = render_procurement_items(cfg, view, mode='issue', issue_confirmation=confirmation)
+            payload = {'schema_version': 'mep-procurement-issue-confirmation/2', **confirmation, 'deliveries': rendered['deliveries'],
+                       'independently_authenticated': False, 'engineering_approval_inferred': False}
+            items.audit(conn, cfg, 'procurement_issue_confirmation_v1', payload, actor, statement)
+            conn.commit()
+            return {'mode': 'issue', 'items': len(payload['item_ids']), 'excluded_item_ids': payload['excluded_item_ids'], 'deliveries': payload['deliveries'], 'sent': False}
+        finally:
+            conn.close()

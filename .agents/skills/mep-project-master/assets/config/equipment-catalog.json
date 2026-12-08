@@ -1,0 +1,2799 @@
+{
+ "schema_version": "mep-equipment-catalog/1",
+ "note": "Edit freely: categories decide folders, Excel columns and specification sections. Patterns are case-insensitive regular expressions.",
+ "fields": {
+  "tag": {
+   "label": "Tag",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "tag",
+    "tag no",
+    "tag number",
+    "equipment tag",
+    "unit tag",
+    "equipment no",
+    "equipment number",
+    "equipment id",
+    "equipment ref",
+    "equipment reference",
+    "equip tag",
+    "mark",
+    "unit mark",
+    "unit no",
+    "unit number",
+    "unit ref",
+    "unit reference",
+    "designation",
+    "asset tag",
+    "وسم",
+    "تاج",
+    "رمز المعدة",
+    "كود المعدة",
+    "رقم المعدة"
+   ]
+  },
+  "item_type": {
+   "label": "Type",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "item type",
+    "category",
+    "equipment type",
+    "unit type",
+    "نوع البند",
+    "نوع المعدة"
+   ]
+  },
+  "description": {
+   "label": "Description",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "description",
+    "item description",
+    "description of work",
+    "description of works",
+    "work description",
+    "equipment description",
+    "equipment name",
+    "particulars",
+    "الوصف",
+    "وصف البند",
+    "وصف الاعمال",
+    "وصف الأعمال",
+    "بيان",
+    "البيان",
+    "بيان الاعمال",
+    "بيان الأعمال"
+   ]
+  },
+  "item_number": {
+   "label": "Item no.",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "item no",
+    "item number",
+    "item code",
+    "s n",
+    "sn",
+    "sl no",
+    "sr no",
+    "serial",
+    "serial no",
+    "رقم البند",
+    "م",
+    "مسلسل"
+   ]
+  },
+  "identity_kind": {
+   "label": "Identity",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "identity kind",
+    "identity",
+    "reference type",
+    "نوع الهوية"
+   ]
+  },
+  "quantity": {
+   "label": "Qty",
+   "dimension": "count",
+   "unit": null,
+   "aliases": [
+    "quantity",
+    "qty",
+    "total qty",
+    "total quantity",
+    "qty total",
+    "quantity total",
+    "no of units",
+    "number of units",
+    "nos",
+    "count",
+    "boq qty",
+    "الكمية",
+    "كمية",
+    "العدد",
+    "عدد الوحدات"
+   ]
+  },
+  "quantity_unit": {
+   "label": "Unit",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "quantity unit",
+    "uom",
+    "unit of measure",
+    "unit of measurement",
+    "الوحدة",
+    "وحدة القياس"
+   ]
+  },
+  "unit_rate": {
+   "label": "Rate",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "rate",
+    "unit rate",
+    "unit price",
+    "price",
+    "unit cost",
+    "سعر الوحدة",
+    "السعر",
+    "الفئة"
+   ]
+  },
+  "amount": {
+   "label": "Amount",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "amount",
+    "total amount",
+    "total price",
+    "total cost",
+    "الاجمالي",
+    "الإجمالي",
+    "القيمة",
+    "السعر الاجمالي"
+   ]
+  },
+  "service": {
+   "label": "Service",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "service",
+    "system",
+    "systems",
+    "system served",
+    "الخدمة",
+    "النظام"
+   ]
+  },
+  "building": {
+   "label": "Building",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "building",
+    "block",
+    "tower",
+    "villa type",
+    "المبنى"
+   ]
+  },
+  "floor": {
+   "label": "Floor",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "floor",
+    "level",
+    "الدور",
+    "الطابق"
+   ]
+  },
+  "location": {
+   "label": "Location",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "location",
+    "room",
+    "area served",
+    "serving",
+    "served area",
+    "area",
+    "zone",
+    "space",
+    "installed location",
+    "الموقع",
+    "المكان",
+    "الغرفة"
+   ]
+  },
+  "scope": {
+   "label": "Scope",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "scope",
+    "quantity scope",
+    "نطاق الكمية"
+   ]
+  },
+  "cooling_capacity": {
+   "label": "Cooling capacity",
+   "dimension": "power",
+   "unit": "kW",
+   "aliases": [
+    "cooling capacity",
+    "total cooling capacity",
+    "total capacity",
+    "total cooling",
+    "cooling total",
+    "nominal cooling capacity",
+    "nominal capacity",
+    "rated cooling capacity",
+    "net cooling capacity",
+    "refrigeration capacity",
+    "cooling load",
+    "total cooling load",
+    "cooling duty",
+    "tc",
+    "قدرة التبريد",
+    "سعة التبريد"
+   ]
+  },
+  "capacity": {
+   "label": "Capacity",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "capacity",
+    "unit capacity",
+    "rated capacity",
+    "القدرة",
+    "السعة"
+   ]
+  },
+  "nominal_hp": {
+   "label": "Nominal HP",
+   "dimension": null,
+   "unit": "HP",
+   "aliases": [
+    "nominal hp"
+   ]
+  },
+  "sensible_capacity": {
+   "label": "Sensible capacity",
+   "dimension": "power",
+   "unit": "kW",
+   "aliases": [
+    "sensible capacity",
+    "sensible cooling",
+    "sensible cooling capacity",
+    "cooling sensible",
+    "sensible",
+    "sensible heat"
+   ]
+  },
+  "heating_capacity": {
+   "label": "Heating capacity",
+   "dimension": "power",
+   "unit": "kW",
+   "aliases": [
+    "heating capacity",
+    "total heating capacity",
+    "heating",
+    "heating load",
+    "heater capacity",
+    "قدرة التسخين"
+   ]
+  },
+  "airflow": {
+   "label": "Air flow",
+   "dimension": "flow",
+   "unit": "L/s",
+   "aliases": [
+    "air flow",
+    "airflow",
+    "air flow rate",
+    "airflow rate",
+    "supply air flow",
+    "supply airflow",
+    "supply air",
+    "air quantity",
+    "air volume",
+    "fan air flow",
+    "total air flow",
+    "تدفق الهواء",
+    "كمية الهواء",
+    "معدل الهواء"
+   ]
+  },
+  "fresh_air": {
+   "label": "Fresh air",
+   "dimension": "flow",
+   "unit": "L/s",
+   "aliases": [
+    "fresh air",
+    "fresh air flow",
+    "outside air",
+    "outdoor air",
+    "oa",
+    "fa",
+    "الهواء النقي"
+   ]
+  },
+  "esp": {
+   "label": "External static pressure",
+   "dimension": "pressure",
+   "unit": "Pa",
+   "aliases": [
+    "esp",
+    "external static pressure",
+    "ext static pressure",
+    "static pressure",
+    "external static",
+    "fan esp",
+    "الضغط الاستاتيكي"
+   ]
+  },
+  "flow": {
+   "label": "Flow",
+   "dimension": "flow",
+   "unit": "L/s",
+   "aliases": [
+    "flow",
+    "flow rate",
+    "water flow",
+    "water flow rate",
+    "chw flow",
+    "chilled water flow",
+    "pump flow",
+    "design flow",
+    "التدفق",
+    "معدل التدفق"
+   ]
+  },
+  "head": {
+   "label": "Head",
+   "dimension": "head",
+   "unit": "m",
+   "aliases": [
+    "head",
+    "pump head",
+    "total head",
+    "total dynamic head",
+    "tdh",
+    "الرفع"
+   ]
+  },
+  "motor_power": {
+   "label": "Motor power",
+   "dimension": "power",
+   "unit": "kW",
+   "aliases": [
+    "motor power",
+    "motor kw",
+    "motor rating",
+    "motor size",
+    "motor",
+    "fan motor",
+    "fan motor power",
+    "fan power",
+    "motor output",
+    "rated power",
+    "rated motor power",
+    "rated kw",
+    "load",
+    "load kw",
+    "قدرة الموتور",
+    "قدرة المحرك"
+   ]
+  },
+  "power_input": {
+   "label": "Power input",
+   "dimension": "power",
+   "unit": "kW",
+   "aliases": [
+    "power input",
+    "input power",
+    "total power input",
+    "absorbed power",
+    "power consumption",
+    "connected load",
+    "total connected load",
+    "electrical load",
+    "electrical power",
+    "القدرة الكهربائية",
+    "استهلاك الكهرباء"
+   ]
+  },
+  "voltage": {
+   "label": "Power supply",
+   "dimension": "voltage",
+   "unit": "V",
+   "aliases": [
+    "voltage",
+    "volt",
+    "volts",
+    "power supply",
+    "electrical supply",
+    "v ph hz",
+    "volt ph hz",
+    "voltage phase frequency",
+    "الجهد",
+    "مصدر الكهرباء"
+   ]
+  },
+  "phase": {
+   "label": "Phase",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "phase",
+    "phases",
+    "ph"
+   ]
+  },
+  "frequency": {
+   "label": "Frequency",
+   "dimension": "frequency",
+   "unit": "Hz",
+   "aliases": [
+    "frequency",
+    "hz"
+   ]
+  },
+  "current": {
+   "label": "Current",
+   "dimension": "current",
+   "unit": "A",
+   "aliases": [
+    "current",
+    "rated current",
+    "full load current",
+    "flc",
+    "fla",
+    "running current",
+    "mca",
+    "التيار"
+   ]
+  },
+  "eer": {
+   "label": "EER / COP",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "eer",
+    "seer",
+    "cop",
+    "iplv",
+    "efficiency ratio",
+    "energy efficiency ratio"
+   ]
+  },
+  "efficiency": {
+   "label": "Efficiency",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "efficiency",
+    "motor efficiency",
+    "pump efficiency"
+   ]
+  },
+  "refrigerant": {
+   "label": "Refrigerant",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "refrigerant",
+    "refrigerant type",
+    "وسيط التبريد",
+    "الفريون"
+   ]
+  },
+  "ambient": {
+   "label": "Ambient temp.",
+   "dimension": "temperature",
+   "unit": "C",
+   "aliases": [
+    "ambient",
+    "ambient temperature",
+    "ambient temp",
+    "outdoor temperature",
+    "درجة حرارة الجو"
+   ]
+  },
+  "water_temps": {
+   "label": "Water in/out temp.",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "water temperature",
+    "ewt lwt",
+    "chw temperature",
+    "entering leaving water temperature",
+    "water in out"
+   ]
+  },
+  "sound": {
+   "label": "Noise level",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "noise",
+    "noise level",
+    "sound level",
+    "sound pressure",
+    "sound pressure level",
+    "nc",
+    "nc level",
+    "sound power level",
+    "مستوى الضوضاء"
+   ]
+  },
+  "filter": {
+   "label": "Filter",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "filter",
+    "filters",
+    "filter type",
+    "filtration"
+   ]
+  },
+  "subtype": {
+   "label": "Subtype",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "subtype",
+    "valve type",
+    "fitting type",
+    "fan type",
+    "pump type",
+    "chiller type",
+    "damper type"
+   ]
+  },
+  "duty": {
+   "label": "Duty / standby",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "duty",
+    "operating basis",
+    "duty standby",
+    "duty arrangement",
+    "operation",
+    "حالة التشغيل"
+   ]
+  },
+  "control": {
+   "label": "Control",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "control",
+    "control requirement",
+    "controls",
+    "bms",
+    "bms interface",
+    "vfd",
+    "متطلب التحكم"
+   ]
+  },
+  "size": {
+   "label": "Size",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "size",
+    "diameter",
+    "nominal size",
+    "nominal diameter",
+    "pipe size",
+    "duct size",
+    "dn",
+    "المقاس",
+    "القطر",
+    "مقاس"
+   ]
+  },
+  "neck_size": {
+   "label": "Neck size",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "neck size",
+    "neck"
+   ]
+  },
+  "dimensions": {
+   "label": "Dimensions",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "dimensions",
+    "unit dimensions",
+    "dimension",
+    "lxwxh",
+    "l x w x h",
+    "الابعاد",
+    "الأبعاد"
+   ]
+  },
+  "weight": {
+   "label": "Weight",
+   "dimension": "mass",
+   "unit": "kg",
+   "aliases": [
+    "weight",
+    "operating weight",
+    "unit weight",
+    "الوزن"
+   ]
+  },
+  "material": {
+   "label": "Material",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "material",
+    "الخامة",
+    "المادة",
+    "الخامه"
+   ]
+  },
+  "body_material": {
+   "label": "Body material",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "body material",
+    "مادة الجسم"
+   ]
+  },
+  "pressure_class": {
+   "label": "Pressure class",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "pressure class",
+    "pressure rating",
+    "rating",
+    "pn",
+    "class",
+    "تصنيف الضغط"
+   ]
+  },
+  "pipe_schedule": {
+   "label": "Schedule",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "pipe schedule",
+    "schedule",
+    "sch",
+    "سماكة المواسير"
+   ]
+  },
+  "connection": {
+   "label": "Connection",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "connection",
+    "connections",
+    "end type",
+    "end connection",
+    "connection type",
+    "نوع التوصيل"
+   ]
+  },
+  "thickness": {
+   "label": "Thickness",
+   "dimension": "length",
+   "unit": "mm",
+   "aliases": [
+    "thickness",
+    "insulation thickness",
+    "wall thickness",
+    "سمك",
+    "السمك",
+    "سماكة"
+   ]
+  },
+  "density": {
+   "label": "Density",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "density",
+    "الكثافة"
+   ]
+  },
+  "facing": {
+   "label": "Facing",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "facing",
+    "وجه الفلانشة"
+   ]
+  },
+  "volume": {
+   "label": "Volume",
+   "dimension": "volume",
+   "unit": "m3",
+   "aliases": [
+    "volume",
+    "tank capacity",
+    "storage capacity",
+    "effective capacity",
+    "حجم الخزان",
+    "سعة الخزان"
+   ]
+  },
+  "speed": {
+   "label": "Speed",
+   "dimension": "speed",
+   "unit": "rpm",
+   "aliases": [
+    "speed",
+    "rpm",
+    "fan speed",
+    "motor speed"
+   ]
+  },
+  "manufacturer": {
+   "label": "Manufacturer",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "manufacturer",
+    "manufacturers",
+    "make",
+    "brand",
+    "approved manufacturer",
+    "basis of design",
+    "الشركة المصنعة",
+    "الماركة"
+   ]
+  },
+  "model": {
+   "label": "Model",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "model",
+    "model no",
+    "model number",
+    "الموديل"
+   ]
+  },
+  "remarks": {
+   "label": "Remarks",
+   "dimension": null,
+   "unit": null,
+   "aliases": [
+    "remarks",
+    "remark",
+    "notes",
+    "note",
+    "comments",
+    "ملاحظات"
+   ]
+  }
+ },
+ "categories": [
+  {
+   "id": "split_ac",
+   "name": "Split AC Units",
+   "name_ar": "تكييف سبليت",
+   "group": "Air Conditioning",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "AC",
+    "SAC",
+    "DSU",
+    "DSAC",
+    "WSU",
+    "SPL",
+    "SU",
+    "CAS",
+    "ACU",
+    "ACCU",
+    "CU"
+   ],
+   "en": [
+    "(?:(?:wall[- ]?mounted|ducted|decorative|mini|concealed|ceiling[- ]?(?:mounted|suspended)?|floor[- ]standing|free[- ]standing|inverter|single)[- ]+)*split(?:[- ](?:type|system))*(?:[- ](?:air[- ]?condition(?:ing|ers?)|ac|a/c|dx|units?|systems?))+",
+    "(?:wall[- ]?mounted|ducted|decorative|mini|concealed)[- ]split",
+    "(?:\\d[- ]?way[- ]+)?cassette(?:[- ]type)?(?:[- ](?:indoor[- ])?units?)?",
+    "(?:room|window|dx)[- ](?:air[- ]?condition(?:ers?|ing)(?:[- ]units?)?|units?)",
+    "air[- ]?condition(?:ers?|ing[- ]units?)",
+    "\\ba/?c units?\\b",
+    "condensing units?"
+   ],
+   "ar": [
+    "سبليت",
+    "سبلت",
+    "اسبليت",
+    "كاسيت",
+    "تكييف شباك",
+    "مكيف شباك",
+    "وحد[ةه] تكييف",
+    "وحدات تكييف",
+    "أجهز[ةه] تكييف",
+    "اجهز[ةه] تكييف",
+    "جهاز تكييف",
+    "مكيف",
+    "تكييف"
+   ],
+   "csi": [
+    "238126",
+    "238113",
+    "238123",
+    "15738",
+    "15730"
+   ],
+   "titles": [
+    "split[- ]system",
+    "unitary air",
+    "air[- ]?condition(?:ing|ers?) (?:units?|equipment)",
+    "\\bdx\\b",
+    "وحدات التكييف"
+   ],
+   "columns": [
+    "subtype",
+    "cooling_capacity",
+    "nominal_hp",
+    "sensible_capacity",
+    "airflow",
+    "esp",
+    "eer",
+    "refrigerant",
+    "power_input",
+    "voltage",
+    "ambient",
+    "sound",
+    "location"
+   ],
+   "key_fields": [
+    "cooling_capacity"
+   ],
+   "cooling": true,
+   "motor": true
+  },
+  {
+   "id": "vrf",
+   "name": "VRF Systems",
+   "name_ar": "تكييف VRF",
+   "group": "Air Conditioning",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "VRF",
+    "VRV",
+    "ODU",
+    "IDU"
+   ],
+   "en": [
+    "\\bvr[fv]\\b(?:[- /]*(?:vr[fv]|outdoor|indoor|condensing|cassette|ducted|units?|systems?|air|conditioning|wall|mounted|ceiling|concealed|type|split))*",
+    "variable refrigerant(?:[- ](?:flow|volume))?(?:[- ](?:systems?|units?))?"
+   ],
+   "ar": [
+    "في ار اف",
+    "vrf",
+    "vrv",
+    "متغير التدفق"
+   ],
+   "csi": [
+    "238129"
+   ],
+   "titles": [
+    "variable[- ]refrigerant",
+    "\\bvr[fv]\\b"
+   ],
+   "columns": [
+    "subtype",
+    "cooling_capacity",
+    "nominal_hp",
+    "sensible_capacity",
+    "airflow",
+    "esp",
+    "eer",
+    "refrigerant",
+    "power_input",
+    "voltage",
+    "ambient",
+    "sound",
+    "location"
+   ],
+   "key_fields": [
+    "cooling_capacity"
+   ],
+   "cooling": true,
+   "motor": true
+  },
+  {
+   "id": "package_unit",
+   "name": "Packaged & Rooftop Units",
+   "name_ar": "وحدات باكدج",
+   "group": "Air Conditioning",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "PAC",
+    "PACU",
+    "RTU",
+    "PU",
+    "RTPU"
+   ],
+   "en": [
+    "packaged?(?:[- ](?:rooftop|roof[- ]top|type|air|conditioning|conditioner|ac|dx))*[- ]units?",
+    "roof[- ]?top(?:[- ](?:packaged?|air|conditioning|ac))*[- ]units?",
+    "packaged? (?:air[- ]?condition(?:ers?|ing))",
+    "\\brtus?\\b"
+   ],
+   "ar": [
+    "باكدج",
+    "باكيدج",
+    "وحد[ةه] مجمع[ةه]",
+    "وحدات مجمع[ةه]"
+   ],
+   "csi": [
+    "237413",
+    "237433",
+    "237400",
+    "238119",
+    "15732"
+   ],
+   "titles": [
+    "packaged",
+    "roof[- ]?top"
+   ],
+   "columns": [
+    "subtype",
+    "cooling_capacity",
+    "nominal_hp",
+    "sensible_capacity",
+    "airflow",
+    "esp",
+    "eer",
+    "refrigerant",
+    "power_input",
+    "voltage",
+    "ambient",
+    "sound",
+    "location"
+   ],
+   "key_fields": [
+    "cooling_capacity"
+   ],
+   "cooling": true,
+   "motor": true
+  },
+  {
+   "id": "close_control",
+   "name": "Close Control Units",
+   "name_ar": "وحدات تكييف دقيقة",
+   "group": "Air Conditioning",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "CCU",
+    "CRAC",
+    "CRAH",
+    "CCAC"
+   ],
+   "en": [
+    "close[- ]control(?:[- ]units?)?",
+    "\\bcra[ch]\\b(?:[- ]units?)?",
+    "computer room air[- ]?condition(?:ers?|ing)(?:[- ]units?)?",
+    "precision (?:air[- ]?condition(?:ers?|ing)|cooling)(?:[- ]units?)?"
+   ],
+   "ar": [
+    "تكييف دقيق",
+    "غرف الحاسب"
+   ],
+   "csi": [
+    "238123"
+   ],
+   "titles": [
+    "computer[- ]room",
+    "close[- ]control"
+   ],
+   "columns": [
+    "subtype",
+    "cooling_capacity",
+    "nominal_hp",
+    "sensible_capacity",
+    "airflow",
+    "esp",
+    "eer",
+    "refrigerant",
+    "power_input",
+    "voltage",
+    "ambient",
+    "sound",
+    "location",
+    "flow"
+   ],
+   "key_fields": [
+    "cooling_capacity"
+   ],
+   "cooling": true,
+   "motor": true
+  },
+  {
+   "id": "fcu",
+   "name": "Fan Coil Units",
+   "name_ar": "وحدات فان كويل",
+   "group": "Air Conditioning",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "FCU",
+    "FC"
+   ],
+   "en": [
+    "fan[- ]?coils?(?:[- ]units?)?",
+    "\\bfcus?\\b"
+   ],
+   "ar": [
+    "فان كويل",
+    "فانكويل",
+    "ملف ومروح[ةه]",
+    "وحدات الملف"
+   ],
+   "csi": [
+    "238219",
+    "15763"
+   ],
+   "titles": [
+    "fan[- ]?coil"
+   ],
+   "columns": [
+    "subtype",
+    "cooling_capacity",
+    "sensible_capacity",
+    "heating_capacity",
+    "airflow",
+    "esp",
+    "flow",
+    "power_input",
+    "motor_power",
+    "voltage",
+    "sound",
+    "location"
+   ],
+   "key_fields": [
+    "cooling_capacity"
+   ],
+   "cooling": true,
+   "motor": true
+  },
+  {
+   "id": "ahu",
+   "name": "Air Handling Units",
+   "name_ar": "وحدات مناولة هواء",
+   "group": "Air Handling",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "AHU",
+    "FAHU",
+    "MAU",
+    "PAHU",
+    "DOAS",
+    "TFA",
+    "OAHU"
+   ],
+   "en": [
+    "(?:(?:fresh|outdoor|treated|make[- ]?up|primary|modular|hygienic|double[- ]skin) ?(?:air)?[- ])*air[- ]handl(?:ing|ers?)(?:[- ]units?)?",
+    "\\bf?ahus?\\b",
+    "make[- ]?up air units?",
+    "treated fresh air units?"
+   ],
+   "ar": [
+    "مناول[ةه] هواء",
+    "مناول[ةه] الهواء",
+    "معالج[ةه] الهواء",
+    "وحد[ةه] مناول[ةه]",
+    "وحدات مناول[ةه]"
+   ],
+   "csi": [
+    "237313",
+    "237323",
+    "237333",
+    "237339",
+    "237343",
+    "15720",
+    "15725"
+   ],
+   "titles": [
+    "air[- ]handling"
+   ],
+   "columns": [
+    "subtype",
+    "cooling_capacity",
+    "sensible_capacity",
+    "heating_capacity",
+    "airflow",
+    "fresh_air",
+    "esp",
+    "flow",
+    "motor_power",
+    "voltage",
+    "filter",
+    "location"
+   ],
+   "key_fields": [
+    "airflow",
+    "cooling_capacity"
+   ],
+   "cooling": true,
+   "motor": true
+  },
+  {
+   "id": "erv",
+   "name": "Energy Recovery Units",
+   "name_ar": "وحدات استرجاع طاقة",
+   "group": "Air Handling",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "ERV",
+    "HRV",
+    "HRU",
+    "ERU"
+   ],
+   "en": [
+    "(?:energy|heat)[- ]recovery(?:[- ](?:ventilat(?:ion|ors?)|wheels?))?(?:[- ]units?)?",
+    "\\b[eh]rvs?\\b"
+   ],
+   "ar": [
+    "استرجاع الطاق[ةه]",
+    "استرداد الحرار[ةه]"
+   ],
+   "csi": [
+    "237200",
+    "237213"
+   ],
+   "titles": [],
+   "columns": [
+    "airflow",
+    "esp",
+    "efficiency",
+    "power_input",
+    "voltage",
+    "location"
+   ],
+   "key_fields": [
+    "airflow"
+   ],
+   "cooling": false,
+   "motor": true
+  },
+  {
+   "id": "chiller",
+   "name": "Chillers",
+   "name_ar": "شيلرات",
+   "group": "Chilled Water Plant",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "CH",
+    "CHL",
+    "CHR",
+    "CHILLER",
+    "ACCH",
+    "WCCH"
+   ],
+   "en": [
+    "(?:(?:air|water)[- ]cooled[- ])?(?:(?:screw|scroll|centrifugal|absorption)[- ])?chillers?"
+   ],
+   "ar": [
+    "شيلر",
+    "تشيلر",
+    "مبرد مياه",
+    "مبردات مياه",
+    "مثلجات مياه",
+    "مبردات المياه"
+   ],
+   "csi": [
+    "2364",
+    "1562"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "cooling_capacity",
+    "eer",
+    "flow",
+    "water_temps",
+    "power_input",
+    "voltage",
+    "current",
+    "refrigerant",
+    "ambient",
+    "sound",
+    "weight"
+   ],
+   "key_fields": [
+    "cooling_capacity"
+   ],
+   "cooling": true,
+   "motor": true
+  },
+  {
+   "id": "cooling_tower",
+   "name": "Cooling Towers",
+   "name_ar": "أبراج تبريد",
+   "group": "Chilled Water Plant",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "CT",
+    "CLT"
+   ],
+   "en": [
+    "cooling towers?"
+   ],
+   "ar": [
+    "برج تبريد",
+    "أبراج تبريد",
+    "ابراج تبريد",
+    "أبراج التبريد"
+   ],
+   "csi": [
+    "2365",
+    "15640"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "cooling_capacity",
+    "flow",
+    "water_temps",
+    "motor_power",
+    "voltage",
+    "sound",
+    "weight"
+   ],
+   "key_fields": [
+    "flow"
+   ],
+   "cooling": true,
+   "motor": true
+  },
+  {
+   "id": "heat_exchanger",
+   "name": "Heat Exchangers",
+   "name_ar": "مبادلات حرارية",
+   "group": "Chilled Water Plant",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "HX",
+    "HEX",
+    "PHE"
+   ],
+   "en": [
+    "(?:plate[- ](?:and[- ]frame[- ]|type[- ])?)?heat exchangers?",
+    "energy transfer stations?"
+   ],
+   "ar": [
+    "مبادل حراري",
+    "مبادلات حراري[ةه]"
+   ],
+   "csi": [
+    "2357",
+    "15710"
+   ],
+   "titles": [],
+   "columns": [
+    "cooling_capacity",
+    "flow",
+    "water_temps",
+    "pressure_class",
+    "material"
+   ],
+   "key_fields": [
+    "cooling_capacity"
+   ],
+   "cooling": true,
+   "motor": false
+  },
+  {
+   "id": "pump",
+   "name": "Pumps",
+   "name_ar": "طلمبات",
+   "group": "Pumps",
+   "discipline": "HVAC / Plumbing",
+   "kind": "equipment",
+   "tags": [
+    "P",
+    "CHWP",
+    "PCHWP",
+    "SCHWP",
+    "CWP",
+    "HWP",
+    "DWP",
+    "BP",
+    "TP",
+    "SP",
+    "SEWP",
+    "BPS",
+    "CDWP",
+    "PUMP"
+   ],
+   "en": [
+    "(?:(?:chilled|condenser|hot|domestic|potable|drainage|booster|transfer|circulat(?:ing|ion)|submersible|sump|sewage|primary|secondary|water|condensate|drain|make[- ]?up|end[- ]suction|split[- ]case|in[- ]?line|centrifugal)[- ])*pump(?:s|[- ]?sets?|ing (?:sets?|stations?))?(?:[- ]sets?)?\\b"
+   ],
+   "ar": [
+    "طلمب[ةه]",
+    "طلمبات",
+    "مضخ[ةه]",
+    "مضخات"
+   ],
+   "csi": [
+    "232123",
+    "221123",
+    "221329",
+    "221429",
+    "221114",
+    "15185",
+    "15445"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "service",
+    "flow",
+    "head",
+    "motor_power",
+    "speed",
+    "efficiency",
+    "voltage",
+    "duty",
+    "location"
+   ],
+   "key_fields": [
+    "flow",
+    "head"
+   ],
+   "cooling": false,
+   "motor": true
+  },
+  {
+   "id": "fan",
+   "name": "Fans",
+   "name_ar": "مراوح",
+   "group": "Ventilation",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "EF",
+    "SF",
+    "RF",
+    "FAF",
+    "KEF",
+    "TEF",
+    "SEF",
+    "SPF",
+    "GEF",
+    "VF",
+    "JF",
+    "PF",
+    "FAN",
+    "MVF",
+    "SMF"
+   ],
+   "en": [
+    "(?:(?:exhaust|supply|return|fresh air|kitchen|toilet|smoke|jet|axial|centrifugal|in[- ]?line|roof|wall|propeller|cabinet|ceiling|pressuri[sz]ation|stair(?:case)?|garage|extract|ventilat(?:ion|ing)|mixed[- ]flow)[- ])*(?:fans?\\b|extractors?\\b)",
+    "ventilators?"
+   ],
+   "ar": [
+    "مروح[ةه]",
+    "مراوح",
+    "شفاط",
+    "شفاطات"
+   ],
+   "csi": [
+    "2334",
+    "15830"
+   ],
+   "titles": [
+    "(?:hvac|power|exhaust|centrifugal|axial) (?:fans|ventilators)"
+   ],
+   "columns": [
+    "subtype",
+    "service",
+    "airflow",
+    "esp",
+    "motor_power",
+    "speed",
+    "voltage",
+    "sound",
+    "location"
+   ],
+   "key_fields": [
+    "airflow"
+   ],
+   "cooling": false,
+   "motor": true
+  },
+  {
+   "id": "vav",
+   "name": "VAV Boxes",
+   "name_ar": "صناديق VAV",
+   "group": "Air Distribution",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "VAV",
+    "CAV",
+    "FPB",
+    "FPVAV"
+   ],
+   "en": [
+    "(?:fan[- ]powered[- ])?(?:\\b[vc]av\\b|variable air volume|constant air volume)(?:[- ](?:boxes|box|terminals?|units?))*",
+    "air terminal units?"
+   ],
+   "ar": [
+    "صندوق حجم هواء متغير"
+   ],
+   "csi": [
+    "2336",
+    "15840"
+   ],
+   "titles": [],
+   "columns": [
+    "airflow",
+    "size",
+    "heating_capacity",
+    "sound",
+    "location"
+   ],
+   "key_fields": [
+    "airflow"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "air_curtain",
+   "name": "Air Curtains",
+   "name_ar": "ستائر هوائية",
+   "group": "Ventilation",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "ACR",
+    "ACT"
+   ],
+   "en": [
+    "air curtains?"
+   ],
+   "ar": [
+    "ستار[ةه] هواء",
+    "ستائر هوائي[ةه]",
+    "ستائر هواء"
+   ],
+   "csi": [
+    "233433"
+   ],
+   "titles": [],
+   "columns": [
+    "airflow",
+    "size",
+    "power_input",
+    "voltage",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": true
+  },
+  {
+   "id": "heater",
+   "name": "Duct & Space Heaters",
+   "name_ar": "سخانات هواء",
+   "group": "Ventilation",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "EDH",
+    "DH",
+    "UH"
+   ],
+   "en": [
+    "(?:electric[- ])?(?:duct|unit|space)[- ]heaters?"
+   ],
+   "ar": [
+    "سخان دكت"
+   ],
+   "csi": [
+    "238216",
+    "238239"
+   ],
+   "titles": [],
+   "columns": [
+    "heating_capacity",
+    "airflow",
+    "voltage",
+    "size",
+    "location"
+   ],
+   "key_fields": [
+    "heating_capacity"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "air_outlet",
+   "name": "Grilles, Diffusers & Louvers",
+   "name_ar": "جريلات ودفيوزرات",
+   "group": "Air Distribution",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "SAG",
+    "RAG",
+    "EAG",
+    "SAD",
+    "LSD",
+    "RAD",
+    "SAL",
+    "FAL",
+    "EAL"
+   ],
+   "en": [
+    "(?:air[- ])?diffusers?",
+    "\\bgrill(?:e?s?)\\b",
+    "\\bregisters?\\b",
+    "(?:sand[- ]trap[- ])?louv(?:re|er)s?",
+    "disc valves?",
+    "air (?:outlets?|inlets?|terminals?)\\b",
+    "plenum box(?:es)?"
+   ],
+   "ar": [
+    "جريل",
+    "جريلات",
+    "دفيوزر",
+    "ناشر هواء",
+    "ناشرات هواء",
+    "موزع هواء",
+    "موزعات هواء",
+    "فتحات هواء",
+    "لوفر",
+    "شبك هواء"
+   ],
+   "csi": [
+    "2337",
+    "15850"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "size",
+    "neck_size",
+    "airflow",
+    "material",
+    "sound",
+    "location"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "damper",
+   "name": "Dampers",
+   "name_ar": "دامبرات",
+   "group": "Air Distribution",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "VCD",
+    "FD",
+    "MD",
+    "MSD",
+    "SD",
+    "FSD",
+    "NRD",
+    "MFD",
+    "MSFD",
+    "PRD",
+    "BDD"
+   ],
+   "en": [
+    "(?:(?:motori[sz]ed|fire|smoke|volume[- ]control|volume|control|combination|back[- ]?draft|non[- ]return|balancing|gravity|pressure[- ]relief|isolation)[- /&]*(?:and[- ])?)*dampers?"
+   ],
+   "ar": [
+    "دامبر",
+    "دنبر",
+    "خانق هواء",
+    "خوانق هواء",
+    "حاجز حريق"
+   ],
+   "csi": [
+    "2333",
+    "15820"
+   ],
+   "titles": [
+    "dampers?",
+    "(?:air )?duct accessories"
+   ],
+   "columns": [
+    "subtype",
+    "size",
+    "material",
+    "pressure_class",
+    "control",
+    "location"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "duct",
+   "name": "Ductwork",
+   "name_ar": "دكت",
+   "group": "Air Distribution",
+   "discipline": "HVAC",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "(?:(?:galvani[sz]ed|g\\.?i\\.?|steel|sheet|metal|flexible|fabric|pre[- ]?insulated|black|aluminium|aluminum|stainless|rectangular|round|circular|spiral|supply|return|exhaust|fresh|air|kitchen)[- ])*duct(?:s|work|[- ]works?|ing)?\\b"
+   ],
+   "ar": [
+    "دكت",
+    "دكتات",
+    "مجاري هواء",
+    "مجاري الهواء",
+    "مجرى هواء",
+    "صاج مجلفن"
+   ],
+   "csi": [
+    "2331",
+    "15810"
+   ],
+   "titles": [
+    "(?:metal|hvac|air) ducts?\\b",
+    "ductwork"
+   ],
+   "columns": [
+    "size",
+    "material",
+    "thickness",
+    "pressure_class",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "attenuator",
+   "name": "Sound Attenuators",
+   "name_ar": "كواتم صوت",
+   "group": "Air Distribution",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "SA",
+    "ATT"
+   ],
+   "en": [
+    "(?:sound|duct)[- ](?:attenuators?|silencers?)",
+    "silencers?",
+    "attenuators?"
+   ],
+   "ar": [
+    "كاتم صوت",
+    "كواتم صوت"
+   ],
+   "csi": [],
+   "titles": [
+    "attenuat",
+    "silencer"
+   ],
+   "columns": [
+    "size",
+    "airflow",
+    "sound",
+    "location"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "vessel",
+   "name": "Expansion Tanks & Water Treatment",
+   "name_ar": "خزانات تمدد ومعالجة",
+   "group": "Chilled Water Plant",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [
+    "ET",
+    "EXT",
+    "BT",
+    "PRU",
+    "AS",
+    "DS"
+   ],
+   "en": [
+    "expansion (?:tanks?|vessels?)",
+    "buffer (?:tanks?|vessels?)",
+    "pressuri[sz]ation units?",
+    "air (?:and dirt )?separators?",
+    "dirt separators?",
+    "chemical (?:dosing|pot|treatment|tank)(?:[- ](?:feeders?|units?|systems?|tanks?|pots?))*",
+    "dosing (?:pots?|units?|tanks?)"
+   ],
+   "ar": [
+    "خزان تمدد",
+    "وحد[ةه] ضغط",
+    "فاصل هواء"
+   ],
+   "csi": [
+    "232500"
+   ],
+   "titles": [
+    "expansion tank",
+    "water treatment"
+   ],
+   "columns": [
+    "subtype",
+    "volume",
+    "flow",
+    "pressure_class",
+    "material"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "tank",
+   "name": "Tanks",
+   "name_ar": "خزانات",
+   "group": "Plumbing",
+   "discipline": "Plumbing",
+   "kind": "equipment",
+   "tags": [
+    "WT",
+    "TK",
+    "DWT",
+    "FWT",
+    "RWT"
+   ],
+   "en": [
+    "(?:(?:grp|steel|stainless|water|storage|roof|underground|domestic|potable|fire|fuel)[- ])*(?:water )?tanks?\\b"
+   ],
+   "ar": [
+    "خزان",
+    "خزانات"
+   ],
+   "csi": [
+    "221219",
+    "221223",
+    "221200"
+   ],
+   "titles": [
+    "water (?:storage )?tanks?"
+   ],
+   "columns": [
+    "volume",
+    "material",
+    "dimensions",
+    "location"
+   ],
+   "key_fields": [
+    "volume"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "water_heater",
+   "name": "Water Heaters",
+   "name_ar": "سخانات مياه",
+   "group": "Plumbing",
+   "discipline": "Plumbing",
+   "kind": "equipment",
+   "tags": [
+    "WH",
+    "EWH",
+    "CAL",
+    "SWH"
+   ],
+   "en": [
+    "(?:(?:electric|solar|gas|storage|instantaneous|central|domestic)[- ])*(?:water heaters?|calorifiers?)"
+   ],
+   "ar": [
+    "سخان مياه",
+    "سخانات مياه",
+    "سخان ماء",
+    "سخان"
+   ],
+   "csi": [
+    "2233",
+    "2235",
+    "15480"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "volume",
+    "power_input",
+    "voltage",
+    "location"
+   ],
+   "key_fields": [
+    "volume"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "sanitary",
+   "name": "Sanitary Fixtures",
+   "name_ar": "أدوات صحية",
+   "group": "Plumbing",
+   "discipline": "Plumbing",
+   "kind": "equipment",
+   "tags": [
+    "WC",
+    "WHB",
+    "LAV",
+    "UR",
+    "SNK",
+    "KS",
+    "SHW"
+   ],
+   "en": [
+    "water closets?",
+    "wash ?basins?",
+    "lavator(?:y|ies)",
+    "urinals?",
+    "sanitary (?:fixtures?|wares?|fittings?)",
+    "(?:kitchen |mop |service )?\\bsinks?\\b",
+    "shower (?:trays?|sets?|mixers?|heads?)",
+    "bidets?",
+    "(?:basin|sink) mixers?",
+    "faucets?"
+   ],
+   "ar": [
+    "أدوات صحي[ةه]",
+    "ادوات صحي[ةه]",
+    "مرحاض",
+    "حوض غسيل",
+    "مبول[ةه]",
+    "خلاط"
+   ],
+   "csi": [
+    "2241",
+    "2242",
+    "15410"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "material",
+    "manufacturer",
+    "model",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "drain",
+   "name": "Drains & Manholes",
+   "name_ar": "صفايات وغرف تفتيش",
+   "group": "Plumbing",
+   "discipline": "Plumbing",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "(?:floor|roof|area|trench|balcony|planter)[- ]drains?",
+    "manholes?",
+    "clean[- ]?outs?",
+    "\\bgull(?:y|ies)\\b(?:[- ]traps?)?",
+    "grease (?:traps?|interceptors?)",
+    "inspection chambers?"
+   ],
+   "ar": [
+    "صفاي[ةه]",
+    "صفايات",
+    "بيب[ةه]",
+    "غرف[ةه] تفتيش",
+    "غرف تفتيش",
+    "جالي تراب"
+   ],
+   "csi": [
+    "221319",
+    "221423"
+   ],
+   "titles": [],
+   "columns": [
+    "size",
+    "material",
+    "location"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "fire_pump",
+   "name": "Fire Pumps",
+   "name_ar": "طلمبات حريق",
+   "group": "Fire Fighting",
+   "discipline": "Fire Fighting",
+   "kind": "equipment",
+   "tags": [
+    "FP",
+    "EFP",
+    "DFP",
+    "JP",
+    "JOCKEY-P"
+   ],
+   "en": [
+    "(?:(?:electric|diesel|main|standby)[- ])*(?:fire|jockey)(?:[- ](?:fighting|water))?[- ]pump(?:s|[- ]?sets?)?(?:[- ]sets?)?"
+   ],
+   "ar": [
+    "طلمب[ةه] حريق",
+    "طلمبات حريق",
+    "طلمبات الحريق",
+    "مضخ[ةه] حريق",
+    "مضخات حريق",
+    "مضخات الحريق",
+    "جوكي"
+   ],
+   "csi": [
+    "2130",
+    "213113",
+    "15320"
+   ],
+   "titles": [
+    "fire[- ]pumps?"
+   ],
+   "columns": [
+    "subtype",
+    "flow",
+    "head",
+    "motor_power",
+    "speed",
+    "voltage",
+    "duty"
+   ],
+   "key_fields": [
+    "flow",
+    "head"
+   ],
+   "cooling": false,
+   "motor": true
+  },
+  {
+   "id": "sprinkler",
+   "name": "Sprinklers",
+   "name_ar": "رشاشات حريق",
+   "group": "Fire Fighting",
+   "discipline": "Fire Fighting",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "sprinklers?(?:[- ]heads?)?",
+    "spray nozzles?"
+   ],
+   "ar": [
+    "رشاش",
+    "رشاشات"
+   ],
+   "csi": [
+    "2113",
+    "15330"
+   ],
+   "titles": [
+    "sprinkler"
+   ],
+   "columns": [
+    "subtype",
+    "size",
+    "pressure_class",
+    "manufacturer",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "fire_cabinet",
+   "name": "Hose Reels, Hydrants & Landing Valves",
+   "name_ar": "صناديق وحنفيات حريق",
+   "group": "Fire Fighting",
+   "discipline": "Fire Fighting",
+   "kind": "equipment",
+   "tags": [
+    "FHC",
+    "FHR",
+    "FH",
+    "LV",
+    "FHRC"
+   ],
+   "en": [
+    "fire hose (?:cabinets?|reels?|racks?)",
+    "hose reels?",
+    "(?:pillar |fire )hydrants?",
+    "landing valves?",
+    "breeching inlets?",
+    "siamese connections?",
+    "fire department connections?",
+    "(?:fire )?hose (?:stations?|racks?|cabinets?)",
+    "siamese(?: connections?)?",
+    "landing valves?",
+    "hydrant connections?"
+   ],
+   "ar": [
+    "صندوق حريق",
+    "صناديق حريق",
+    "حنفي[ةه] حريق",
+    "بكر[ةه] حريق"
+   ],
+   "csi": [
+    "2112",
+    "211119"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "size",
+    "pressure_class",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "extinguisher",
+   "name": "Fire Extinguishers",
+   "name_ar": "طفايات حريق",
+   "group": "Fire Fighting",
+   "discipline": "Fire Fighting",
+   "kind": "equipment",
+   "tags": [
+    "FE"
+   ],
+   "en": [
+    "(?:fire )?extinguishers?"
+   ],
+   "ar": [
+    "طفاي[ةه]",
+    "طفايات"
+   ],
+   "csi": [
+    "104416"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "weight",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "clean_agent",
+   "name": "Clean Agent & Special Systems",
+   "name_ar": "أنظمة إطفاء غازية",
+   "group": "Fire Fighting",
+   "discipline": "Fire Fighting",
+   "kind": "equipment",
+   "tags": [],
+   "en": [
+    "\\bfm[- ]?200\\b(?:[- ](?:system|cylinders?))*",
+    "novec(?:[- ]?1230)?",
+    "clean agent(?:[- ](?:fire|suppression|systems?|extinguishing))*",
+    "(?:kitchen|wet chemical|foam) (?:hood )?(?:suppression|fire suppression|extinguishing)(?: systems?)?",
+    "foam systems?"
+   ],
+   "ar": [
+    "إطفاء بالغاز",
+    "اطفاء بالغاز"
+   ],
+   "csi": [
+    "2122",
+    "212000"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "volume",
+    "weight",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "medical_gas",
+   "name": "Medical Gas Systems",
+   "name_ar": "الغازات الطبية",
+   "group": "Medical Gas",
+   "discipline": "Medical Gas",
+   "kind": "equipment",
+   "tags": [],
+   "en": [
+    "medical (?:gas|air|vacuum)(?:es)?(?: (?:and vacuum )?(?:systems?|outlets?|manifolds?|plants?|alarms?|pipes?|piping))?",
+    "(?:oxygen|nitrous oxide|vacuum) (?:manifolds?|outlets?|plants?)",
+    "zone valve boxes",
+    "bed ?head units?",
+    "surgical air"
+   ],
+   "ar": [
+    "غازات طبي[ةه]",
+    "شبك[ةه] الغازات"
+   ],
+   "csi": [
+    "2260",
+    "2261",
+    "2262",
+    "2263",
+    "15499"
+   ],
+   "titles": [
+    "medical gas"
+   ],
+   "columns": [
+    "subtype",
+    "service",
+    "size",
+    "material",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "valve",
+   "name": "Valves",
+   "name_ar": "محابس",
+   "group": "Piping Materials",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "(?:(?:butterfly|gate|ball|globe|check|non[- ]return|balancing|double[- ]regulating|control|pressure[- ]reducing|pressure[- ]independent|safety|relief|isolation|isolating|angle|drain|float|solenoid|motori[sz]ed|air[- ]?(?:vent|release)|zone[- ]control|alarm|plug|needle|triple[- ]duty|flow[- ]control|two[- ]way|three[- ]way|2[- ]way|3[- ]way)[- ])*valves?\\b",
+    "\\bpicvs?\\b",
+    "(?:y[- ])?strainers?\\b",
+    "automatic air vents?"
+   ],
+   "ar": [
+    "محبس",
+    "محابس",
+    "صمام",
+    "صمامات",
+    "بلف",
+    "بلوف",
+    "مصفاة"
+   ],
+   "csi": [
+    "230523",
+    "220523",
+    "210523",
+    "15110"
+   ],
+   "titles": [
+    "\\bvalves?\\b"
+   ],
+   "columns": [
+    "subtype",
+    "service",
+    "size",
+    "material",
+    "pressure_class",
+    "connection"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "pipe",
+   "name": "Pipes",
+   "name_ar": "مواسير",
+   "group": "Piping Materials",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [
+    "PIPE"
+   ],
+   "en": [
+    "(?:(?:steel|black|galvani[sz]ed|copper|ppr|upvc|pvc|hdpe|cast iron|ductile iron|chilled water|refrigerant|drainage|condensate|water|seamless)[- ])*\\b(?:pipes?|pip(?:ing|ework|e[- ]works?)|tub(?:es?|ing))\\b"
+   ],
+   "ar": [
+    "مواسير",
+    "ماسور[ةه]",
+    "أنابيب",
+    "انابيب",
+    "أنبوب",
+    "انبوب"
+   ],
+   "csi": [
+    "232113",
+    "232300",
+    "221116",
+    "221316",
+    "211100",
+    "15181"
+   ],
+   "titles": [
+    "\\bpip(?:ing|es)\\b"
+   ],
+   "columns": [
+    "service",
+    "size",
+    "material",
+    "pipe_schedule",
+    "pressure_class",
+    "connection"
+   ],
+   "key_fields": [
+    "size",
+    "material"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "fitting",
+   "name": "Pipe Fittings",
+   "name_ar": "وصلات مواسير",
+   "group": "Piping Materials",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "(?:pipe[- ])?\\bfittings?\\b",
+    "\\belbows?\\b",
+    "\\btees?\\b",
+    "\\breducers?\\b",
+    "flexible (?:connectors?|connections?)",
+    "expansion joints?",
+    "\\bunions?\\b"
+   ],
+   "ar": [
+    "وصلات مواسير",
+    "كوع",
+    "أكواع",
+    "اكواع",
+    "كيعان",
+    "مسلوب",
+    "وصل[ةه] مرن[ةه]"
+   ],
+   "csi": [
+    "232116"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "service",
+    "size",
+    "material",
+    "pressure_class",
+    "connection"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "flange",
+   "name": "Flanges",
+   "name_ar": "فلانشات",
+   "group": "Piping Materials",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "\\bflanges?\\b"
+   ],
+   "ar": [
+    "فلانش",
+    "فلنج[ةه]"
+   ],
+   "csi": [],
+   "titles": [],
+   "columns": [
+    "size",
+    "material",
+    "pressure_class",
+    "connection",
+    "facing"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "gasket",
+   "name": "Gaskets",
+   "name_ar": "جوانات",
+   "group": "Piping Materials",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "\\bgaskets?\\b"
+   ],
+   "ar": [
+    "جوان",
+    "جوانات"
+   ],
+   "csi": [],
+   "titles": [],
+   "columns": [
+    "size",
+    "material",
+    "pressure_class",
+    "subtype"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "bolt",
+   "name": "Bolts & Nuts",
+   "name_ar": "مسامير وصواميل",
+   "group": "Piping Materials",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "\\bbolts?\\b",
+    "\\bnuts?\\b",
+    "\\bwashers?\\b"
+   ],
+   "ar": [
+    "مسامير",
+    "صامول[ةه]",
+    "صواميل"
+   ],
+   "csi": [],
+   "titles": [],
+   "columns": [
+    "size",
+    "material",
+    "subtype"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "coupling",
+   "name": "Couplings",
+   "name_ar": "كوبلنج",
+   "group": "Piping Materials",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "\\b(?:grooved )?couplings?\\b"
+   ],
+   "ar": [
+    "كوبلنج",
+    "كوبلن"
+   ],
+   "csi": [],
+   "titles": [],
+   "columns": [
+    "service",
+    "size",
+    "material",
+    "pressure_class",
+    "connection"
+   ],
+   "key_fields": [
+    "size"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "support",
+   "name": "Supports & Hangers",
+   "name_ar": "حوامل وتعليقات",
+   "group": "Piping Materials",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "(?:pipe[- ]|duct[- ])?\\bsupports?\\b",
+    "\\bhangers?\\b",
+    "\\bclamps?\\b",
+    "vibration isolators?",
+    "spring isolators?"
+   ],
+   "ar": [
+    "حوامل",
+    "حامل مواسير",
+    "تعليقات",
+    "تعليق مواسير"
+   ],
+   "csi": [
+    "230529",
+    "15060"
+   ],
+   "titles": [
+    "hangers?",
+    "\\bsupports?\\b"
+   ],
+   "columns": [
+    "size",
+    "material",
+    "subtype"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "insulation",
+   "name": "Insulation",
+   "name_ar": "عزل",
+   "group": "Insulation",
+   "discipline": "Mechanical",
+   "kind": "material",
+   "tags": [],
+   "en": [
+    "(?:(?:pipe|duct|thermal|acoustic|elastomeric|rubber|rock ?wool|fib(?:er|re) ?glass|closed[- ]cell)[- ])*(?:insulations?|lagging|cladding|acoustic lin(?:er|ing))\\b"
+   ],
+   "ar": [
+    "عزل",
+    "عازل"
+   ],
+   "csi": [
+    "2307",
+    "2207",
+    "15080"
+   ],
+   "titles": [
+    "insulation"
+   ],
+   "columns": [
+    "service",
+    "size",
+    "material",
+    "thickness",
+    "density"
+   ],
+   "key_fields": [
+    "thickness"
+   ],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "instrument",
+   "name": "Gauges, Meters & Instruments",
+   "name_ar": "عدادات وأجهزة قياس",
+   "group": "Controls",
+   "discipline": "HVAC",
+   "kind": "material",
+   "tags": [
+    "BTU",
+    "FM",
+    "PG",
+    "TG"
+   ],
+   "en": [
+    "(?:pressure|temperature) gau?ges?",
+    "thermometers?",
+    "(?:btu|energy|flow|water)[- ]?meters?",
+    "(?:flow|pressure|temperature|level|differential pressure)[- ](?:switch(?:es)?|sensors?|transmitters?)",
+    "\\bgau?ges\\b",
+    "test points?"
+   ],
+   "ar": [
+    "عداد مياه",
+    "عدادات",
+    "مانومتر",
+    "ترمومتر",
+    "مقياس ضغط"
+   ],
+   "csi": [
+    "230519"
+   ],
+   "titles": [
+    "meters? and gau?ges?"
+   ],
+   "columns": [
+    "subtype",
+    "service",
+    "size",
+    "pressure_class"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "controls",
+   "name": "Thermostats & Controls",
+   "name_ar": "ترموستات وتحكم",
+   "group": "Controls",
+   "discipline": "HVAC",
+   "kind": "equipment",
+   "tags": [],
+   "en": [
+    "thermostats?",
+    "(?:room|co2?|humidity|duct) sensors?",
+    "actuators?",
+    "(?:ddc )?\\bcontrollers?\\b",
+    "variable (?:frequency|speed) drives?",
+    "\\bv[fs]ds?\\b",
+    "control panels?"
+   ],
+   "ar": [
+    "ترموستات",
+    "لوح[ةه] تحكم",
+    "حساس"
+   ],
+   "csi": [
+    "2309"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "voltage",
+    "control",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "filter_unit",
+   "name": "Filters & Ecology Units",
+   "name_ar": "فلاتر ووحدات تنقية",
+   "group": "Filtration",
+   "discipline": "HVAC / Plumbing",
+   "kind": "equipment",
+   "tags": [],
+   "en": [
+    "(?:sand|cartridge|media|carbon|water) filters?(?:[- ]units?)?",
+    "(?:hepa|bag|panel|air) filters?",
+    "ecology units?",
+    "electrostatic precipitators?",
+    "water softeners?",
+    "(?:ro|reverse osmosis) (?:units?|plants?|systems?)",
+    "uv (?:units?|sterili[sz]ers?)"
+   ],
+   "ar": [
+    "فلتر",
+    "فلاتر",
+    "معالج[ةه] مياه",
+    "يسر مياه"
+   ],
+   "csi": [
+    "2341",
+    "2231"
+   ],
+   "titles": [],
+   "columns": [
+    "subtype",
+    "flow",
+    "airflow",
+    "size",
+    "location"
+   ],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  },
+  {
+   "id": "non_mechanical",
+   "name": "Not mechanical",
+   "name_ar": "غير ميكانيكا",
+   "group": "Excluded",
+   "discipline": "Other",
+   "kind": "excluded",
+   "tags": [
+    "DB",
+    "MDB",
+    "SMDB",
+    "MCC",
+    "TR",
+    "GEN",
+    "ATS",
+    "UPS"
+   ],
+   "en": [
+    "(?:power |control )?\\bcables?(?:[- ]trays?)?\\b",
+    "\\blighting\\b|luminaires?",
+    "distribution boards?",
+    "\\bsockets?\\b",
+    "\\bconduits?\\b",
+    "\\bconcrete\\b",
+    "\\bexcavation\\b",
+    "\\bblock ?work\\b",
+    "\\bplaster(?:ing)?\\b",
+    "\\bpaint(?:ing)?\\b",
+    "\\btiles?\\b",
+    "\\btiling\\b",
+    "\\bdoors?\\b",
+    "\\bwindows?\\b",
+    "\\bearthing\\b",
+    "\\bswitchgear\\b",
+    "\\btransformers?\\b",
+    "fire alarm(?:[- ]\\w+)*",
+    "\\bcctv\\b"
+   ],
+   "ar": [
+    "كابلات",
+    "كابل",
+    "إنار[ةه]",
+    "انار[ةه]",
+    "لوح[ةه] توزيع",
+    "خرسان[ةه]",
+    "أعمال حفر",
+    "اعمال حفر",
+    "بياض",
+    "دهانات",
+    "بلاط",
+    "أبواب",
+    "ابواب",
+    "إنذار حريق",
+    "انذار حريق"
+   ],
+   "csi": [],
+   "titles": [],
+   "columns": [],
+   "key_fields": [],
+   "cooling": false,
+   "motor": false
+  }
+ ],
+ "general_sections": [
+  {
+   "id": "common",
+   "title": [
+    "common work results",
+    "general mechanical requirements",
+    "basic mechanical",
+    "(?:mechanical|hvac|plumbing|fire[- ]?fighting|fire protection)[- ]+(?:systems? )?general",
+    "general (?:requirements|provisions|conditions).{0,25}(?:mechanical|hvac|plumbing|fire)",
+    "common (?:mechanical|hvac) requirements",
+    "اشتراطات عام[ةه]",
+    "متطلبات عام[ةه]",
+    "شروط عام[ةه]",
+    "general (?:requirements|provisions).{0,40}(?:heating|ventilation|air[- ]?condition|medical|sanitary|drainage)",
+    "basic materials? and methods"
+   ],
+   "csi": [
+    "230500",
+    "230000",
+    "220000",
+    "210000",
+    "220500",
+    "210500",
+    "200500",
+    "230010",
+    "15010",
+    "15050"
+   ],
+   "applies": "all"
+  },
+  {
+   "id": "submittals",
+   "title": [
+    "submittal procedures?"
+   ],
+   "csi": [
+    "013300",
+    "01330"
+   ],
+   "applies": "all"
+  },
+  {
+   "id": "warranty",
+   "title": [
+    "^warrant(?:y|ies)"
+   ],
+   "csi": [
+    "017836",
+    "01740"
+   ],
+   "applies": "equipment"
+  },
+  {
+   "id": "motors",
+   "title": [
+    "common motor",
+    "\\bmotors?\\b.*requirements",
+    "motors? for (?:hvac|mechanical)"
+   ],
+   "csi": [
+    "230513",
+    "220513",
+    "210513",
+    "15065"
+   ],
+   "applies": "motor"
+  },
+  {
+   "id": "vibration",
+   "title": [
+    "vibration"
+   ],
+   "csi": [
+    "230548",
+    "220548",
+    "15070"
+   ],
+   "applies": "motor"
+  },
+  {
+   "id": "identification",
+   "title": [
+    "identification for"
+   ],
+   "csi": [
+    "230553",
+    "220553",
+    "210553",
+    "15075"
+   ],
+   "applies": "all"
+  }
+ ]
+}

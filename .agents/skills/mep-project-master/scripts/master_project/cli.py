@@ -44,24 +44,35 @@ def parser():
     p = argparse.ArgumentParser(description="Coordinate the existing 15 MEP skills using one persistent engineering SQLite database")
     p.add_argument("--config", help="Master project JSON; all relative paths resolve against this file")
     sub = p.add_subparsers(dest="command", required=True)
-    c = sub.add_parser("procurement", help="One-request mechanical item preparation; preserves legacy stages")
-    c.add_argument("action", choices=("run", "status", "decide", "link", "interpret", "configure", "reasoning", "issue"))
-    c.add_argument("--root", help="Original project folder; defaults to current folder for run")
-    c.add_argument("--state", help="Optional dedicated project state root outside sources")
-    c.add_argument("--category", action="append")
+    c = sub.add_parser("procurement", help="Read a project, find conflicts, prepare supplier packages")
+    c.add_argument("action", choices=("run", "status", "decide", "spec", "link", "interpret", "configure", "reasoning", "issue"))
+    c.add_argument("--root", help="Project folder; defaults to the current folder for run")
+    c.add_argument("--state", help="Folder for the database and results; default is <project>-mep beside the project")
+    c.add_argument("--category", action="append", help="Category id/name/Arabic name or group, e.g. split_ac, Fire, \u062a\u0643\u064a\u064a\u0641\u0627\u062a")
     c.add_argument("--system")
     c.add_argument("--tag", action="append")
-    c.add_argument("--item", action="append", help="Exact stored item IDs")
-    c.add_argument("--exclude-item", action="append", help="Explicitly exclude these reviewed items from issue; preserve them in draft/history")
-    c.add_argument("--field")
-    c.add_argument("--source-link")
+    c.add_argument("--item", action="append", help="Item id, unique id prefix, or tag")
+    c.add_argument("--show", default="summary", choices=("summary", "items", "conflicts", "missing", "checks", "specs", "files", "sources", "blockers", "full"))
+    c.add_argument("--limit", type=int, default=40)
+    c.add_argument("--exclude-item", action="append", help="Leave these reviewed items out of this issue")
+    c.add_argument("--field", help="decide: field name, or item / category / specifications / quantity_basis")
+    c.add_argument("--source", "--source-link", dest="source", help="decide: use the value written in this file (name) or source link")
+    c.add_argument("--value", help="decide: the user's own value")
+    c.add_argument("--unit")
+    group = c.add_mutually_exclusive_group()
+    for flag, name in (("--supplier", "supplier_to_propose"), ("--not-required", "not_required"), ("--leave-open", "leave_unresolved"),
+                       ("--exclude", "exclude"), ("--include", "include")):
+        group.add_argument(flag, dest="disposition", action="store_const", const=name)
+    c.add_argument("--section", help="spec: section number or title")
+    c.add_argument("--article", help="spec: article number or title")
+    c.add_argument("--clause", help="spec: clause such as 2.2.A")
+    c.add_argument("--file", help="spec: only this specification file")
     c.add_argument("--record")
-    c.add_argument("--relation", choices=("candidate", "conditional", "direct", "supported"), default="candidate")
     c.add_argument("--basis")
-    c.add_argument("--statement", help="Actual user's exact decision/issue confirmation from chat")
-    c.add_argument("--actor", help="Actual attribution; not authenticated identity")
-    c.add_argument("--fingerprint", help="Exact reviewed item-scope fingerprint for issue")
-    c.add_argument("--request", help="Main-authored mappings/scope options; users need not manage this file")
+    c.add_argument("--statement", help="The user's exact words from the conversation")
+    c.add_argument("--actor", help="Who said it")
+    c.add_argument("--fingerprint", help="issue: fingerprint of exactly what the user reviewed")
+    c.add_argument("--request", help="JSON file with options (configure/run) or an interpretation")
     c = sub.add_parser("init", help="Create configuration only; never scan/process documents")
     for name in ("project-id", "project-name", "source", "database", "output", "skills-root", "write-config"):
         c.add_argument("--" + name, required=True)
@@ -166,36 +177,45 @@ def main(argv=None):
     try:
         if args.command == 'procurement':
             from . import procurement
-            if args.action != 'run' and not args.config:
-                raise ValueError('Main must supply the existing config returned by procurement run')
+            if args.action != 'run' and not args.config and not args.root:
+                raise ValueError('Supply --config returned by run, or --root of the project')
             cfg=procurement.prepare(args.root,config_path=args.config,state=args.state)
             selected={k:v for k,v in {'categories':args.category,'system':args.system,'tags':args.tag}.items() if v}
+            value=args.value
+            if value is not None:
+                try:value=float(value) if '.' in value else int(value)
+                except ValueError:pass
             if args.action=='run':
                 result=procurement.run_procurement(cfg,scope=selected or None,options=read(args.request) if args.request else None)
             elif args.action=='status':
-                result=procurement.snapshot(cfg,scope=selected or None,item_ids=args.item)
+                ids=[i['id'] for i in procurement.find_items(procurement.snapshot(cfg,scope={}),args.item) if not i['excluded']] if args.item else None
+                result=procurement.show(cfg,args.show,scope=selected if selected or ids else None,item_ids=ids,limit=args.limit)
             elif args.action=='decide':
-                if not args.item or len(args.item)!=1 or not args.field:
-                    raise ValueError('Field decision needs one exact item and field')
-                result=procurement.decide(cfg,args.item[0],args.field,args.source_link,args.statement,args.actor)
+                result=procurement.decide(cfg,args.item,args.field,categories=args.category,tags=args.tag,source=args.source,value=value,unit=args.unit,
+                    disposition=args.disposition,statement=args.statement,actor=args.actor)
+            elif args.action=='spec':
+                result=procurement.choose_specification(cfg,args.disposition,categories=args.category,section=args.section,article=args.article,
+                    clause=args.clause,file=args.file,statement=args.statement,actor=args.actor)
             elif args.action=='link':
                 if not args.item or len(args.item)!=1 or not args.record or not args.basis:
-                    raise ValueError('Association needs exact item, record and evidence basis')
-                result=procurement.link_evidence(cfg,args.item[0],args.record,field=args.field,relation=args.relation,basis=args.basis)
+                    raise ValueError('Association needs one item, record and evidence basis')
+                result=procurement.link_evidence(cfg,args.item[0],args.record,field=args.field,basis=args.basis)
             elif args.action=='configure':
-                if not args.request:raise ValueError('Main mapping/options request required')
+                if not args.request:raise ValueError('Options file required')
                 result=procurement.configure(cfg,read(args.request))
             elif args.action=='interpret':
-                if not args.request:raise ValueError('Main bounded interpretation request required')
+                if not args.request:raise ValueError('Interpretation request required')
                 request=read(args.request)
                 result=procurement.interpret(cfg,request['item_id'],request['record_id'],request['fields'],
                     request['excerpt'],request['basis'])
             elif args.action=='reasoning':
-                if not args.request:raise ValueError('Main native-host reasoning/fallback receipt required')
+                if not args.request:raise ValueError('Reasoning/fallback receipt required')
                 result=procurement.record_reasoning(cfg,read(args.request))
             else:
-                result=procurement.confirm_issue(cfg,args.item,args.fingerprint,args.statement,args.actor,exclude_item_ids=args.exclude_item)
-            print(json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False))
+                result=procurement.confirm_issue(cfg,args.item,args.fingerprint,args.statement,args.actor,categories=args.category,tags=args.tag,exclude=args.exclude_item)
+            if args.action=='run' and args.show!='full':result=procurement.brief(result)
+            if hasattr(sys.stdout,'reconfigure'):sys.stdout.reconfigure(encoding='utf-8')
+            print(json.dumps(result,ensure_ascii=False,indent=1 if args.show!='full' else None,allow_nan=False))
             return 0
         if args.command=='operation' and args.action in ('list','requirements'):
             from .operation_workflow import operations,requirements

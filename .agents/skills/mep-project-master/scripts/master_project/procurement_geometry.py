@@ -141,7 +141,7 @@ def _overlap(a, b):
 
 
 def measure(conn, cfg, states, plan, tolerance):
-    result = {'check_id': plan['id'], 'item_ids': [], 'boq': None, 'drawing_quantity': None,
+    result = {'check_id': plan['id'], 'boq': None, 'drawing_quantity': None,
               'horizontal_quantity': None, 'verified_riser_quantity': None, 'difference': None,
               'unit': None, 'status': 'unable_to_verify', 'review_status': 'Unreviewed screening',
               'measurement_basis': VERSION + '; model-space LINE centerlines, never annotation totals',
@@ -153,7 +153,6 @@ def measure(conn, cfg, states, plan, tolerance):
         quantity = fields['quantity']; original = number(quantity['value']); unit = quantity.get('unit')
         result['boq'] = {'original_value': quantity['value'], 'unit': unit, 'citation': boq['citation']}
         result['evidence_record_ids'].append(boq['id']); result['unit'] = unit
-        result['item_ids'] = [r[0] for r in conn.execute('SELECT DISTINCT item_id FROM master_procurement_links WHERE project_id=? AND record_id=? AND field=?', (cfg['project_id'], boq['id'], 'quantity'))]
         if original < 0 or unit not in LENGTH_UNITS: raise ValueError('Only nonnegative BOQ length quantities with known units are supported')
         if not quantity.get('count_basis') or quantity['count_basis'] != plan.get('scope'):
             raise ValueError('BOQ scope must be documented and exactly match check scope')
